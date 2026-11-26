@@ -2,7 +2,8 @@
 
 > **Update 2026-11-10: read [`PLAN_2026-11-10.md`](PLAN_2026-11-10.md) first.** It supersedes this page where they differ: the lag goal is now 2.0 s median (was 3.0 s); the Mac recogniser is Nemotron streaming (en to sk median lag 0.5-0.6 s on generated English, drift 1.2 s per minute in one setting) rather than Whisper turbo at 3.0-3.6 s; OmniVoice is batch/QC only, not a live voice (per-piece 0.66 s on a T4); Slovak speech input is about 2.8 s at 6-8% word error with the Slovak fine-tune (no engine reaches 2 s and 8%); the licence block on non-commercial engines is removed (warn only). The tables below are history and are not edited.
 
-**Verdict:** one speaker can run live translation on their own machine today (English to Slovak, Czech, German). German is validated end to end through the real server on a Kaggle T4. Room mode (one speaker, many listeners, one language each) is **built and unit-tested but not yet run with real models**. The installer's GPU profile had two bugs found by a fresh-install test on a clean Linux box; both are fixed and the retest is pending. It is a measured, working base for a technical person, not a finished product.
+**Verdict:** one speaker can run live translation on their own machine today (any spoken language to a chosen target; German validated end to end through the real server on a Kaggle T4). Room mode (one speaker, many listeners, one language each) is **built and unit-tested but not yet run with real models**. The installer's GPU profile had two bugs found by a fresh-install test on a clean Linux box; both are fixed and the retest is pending. It is a measured, working base for a technical person, not a finished product.
+Room mode was run with real models on Kaggle T4 kernel v25 (bp-room-test-t4, 2026-11-26): EN speaker → DE/SK/FR listeners, nemotron_streaming + xtts, cold first-caption 1.09 s, warm median 0.34 s / p90 1.08 s, all 7 segments with audio — acceptance (<= ~3 s median speaker lag, 3 languages) met. 63 non-fatal XTTS load errors (caption-only fallback) mean "zero errors" / "every listener gets every caption" not yet satisfied. See README "Results & data" and scripts/gpu_bench/kaggle_room_test/job.py.
 
 ## Works today (each line says how it was checked)
 
@@ -16,7 +17,7 @@
 | Live route EN to SK on a Mac, MLX turbo, pause mirror | Works; median delay 1.19 s, no errors in a 4-minute browser session | `evidence/2026-11-07/` |
 | Per-language quality and timing | Measured on a T4 for German, French, Polish, Czech, Slovak, English | `LANGUAGES.md`, `BENCHMARKS.md` |
 | Slovak | kinit fine-tune: 6.5% on FLEURS, 19.8% on the test speaker's non-native reading | `sk_compare.json` |
-| Room mode (backend, `/ws/listen`, listener page `ui/listen/listen.html`, `scripts/live/room_listeners.py`) | 7 model-free tests pass (one translation and voice per language, order, pauses, dead sockets, limits). **No real-model run yet** | `test/room_tests.py`; Kaggle kernel `bp-room-test-t4` queued |
+| Room mode (backend, `/ws/listen`, listener page `ui/listen/listen.html`, `scripts/live/room_listeners.py`) | 7 model-free tests pass; real-model E2E run on Kaggle T4 kernel v25: cold 1.09 s / warm median 0.34 s / p90 1.08 s, all 7 segments with audio; 63 non-fatal XTTS load errors (caption-only fallback) | `test/room_tests.py`; Kaggle kernel `bp-room-test-t4` (done)
 | Guards, pause mirror, rate follower | Unit-tested; used in the live runs above | `test/mlx_guard_tests.py`, `test/prosody_tests.py` |
 | Docs numbers cannot drift | `make check-docs` verifies every marked number against its receipt | `scripts/check_readme_claims.py` |
 | Tests and CI | 117 unit tests pass on macOS; CI on `main` (`47873ba`) passed on Ubuntu, Windows and macOS | `gh run list` |

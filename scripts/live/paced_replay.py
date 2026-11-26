@@ -102,10 +102,12 @@ def listener_model(events, rate):
 
 async def run(a):
     audio = decode(a.audio, a.seconds, a.offset)
-    status, data = post(a.base, "/api/guest", {})
-    token = data.get("token") or data.get("access_token")
-    if status != 200 or not token:
-        raise SystemExit(f"guest token failed {status} {data}")
+    token = a.token
+    if not token:
+        status, data = post(a.base, "/api/guest", {})
+        token = data.get("token") or data.get("access_token")
+        if status != 200 or not token:
+            raise SystemExit(f"guest token failed {status} {data}")
     url = a.base.replace("https://", "wss://").replace("http://", "ws://") + "/ws?token=" + token
     ctx = ssl._create_unverified_context() if url.startswith("wss") else None
     events, t0 = [], None
@@ -176,7 +178,7 @@ async def run(a):
             "listen_start_s": [round(s["listen_start"], 3) for s in segs if "lag" in s],
             "lag_max_s": max(lags) if lags else None,
             "first_word_lag_s": [s.get("first_word_lag") for s in segs],
-            "first_word_lag_max_s": max([s["first_word_lag"] for s in segs if "first_word_lag" in s] or [None]),
+            "first_word_lag_max_s": max([s.get("first_word_lag") for s in segs if s.get("first_word_lag") is not None] or [None]),
             "segment_s": [s.get("segment_s") for s in segs],
             "lag_growth_s": _robust_drift_slope(list(enumerate(lags))) if len(lags) > 2 else (lags[-1] - lags[0] if len(lags) > 1 else 0.0),
             "last_listen_end_vs_input_end_s": round(max([s.get("listen_end", 0) for s in segs] + [0]) - end_media, 2)}
@@ -200,9 +202,10 @@ if __name__ == "__main__":
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--offset", type=float, default=0)
     p.add_argument("--tail", type=float, default=1.5)
-    p.add_argument("--settle", type=float, default=15)
+    p.add_argument("--settle", type=float, default=1.0, help="seconds to wait after tail silence before sending stop, so the server can flush final metrics")
     p.add_argument("--load-timeout", type=float, default=300)
     p.add_argument("--rates", nargs="+", default=["1.0", "1.25", "adaptive"])
     p.add_argument("--strategy", choices=["phrase", "clause", "agree", "agree_short", "chunks"], help="speech cutting strategy sent to the server (see STRATEGIES in backend/main.py)")
+    p.add_argument("--token", default=None, help="guest token (bearer) for the speaker's WS session; if omitted a fresh guest token is created")
     p.add_argument("--out")
     asyncio.run(run(p.parse_args()))

@@ -99,7 +99,7 @@ def _effective_stt_engine(config: Dict[str, Any]) -> str:
     """Engine for this session. mlx_whisper has no Slovak fine-tune, so a Slovak source with BP_SK_STT_MODEL set
     (e.g. the converted kinit/whisper-large-v3-turbo-sk, 6.5% vs 10.7% plain turbo on FLEURS-sk) goes to faster-whisper."""
     engine = config.get("stt_engine", DEFAULT_STT_ENGINE)
-    if engine in ("voxtral", "voxtral_vllm", "nemotron"):   # sources the model does not cover use Whisper (MLX on a Mac, faster-whisper elsewhere)
+    if engine in ("voxtral", "voxtral_vllm", "nemotron", "nemotron_streaming"):   # sources the model does not cover use Whisper (MLX on a Mac, faster-whisper elsewhere)
         if engine == "nemotron":
             from backend.stt.nemotron_stt import LANGUAGES as VOX_LANGS
         else:
@@ -111,6 +111,11 @@ def _effective_stt_engine(config: Dict[str, Any]) -> str:
     return engine
 DEFAULT_TTS_MODEL = "piper"
 AUDIO_SAMPLE_RATE = 16000 # Standard sample rate for VAD and STT (Reverted to 16000 Hz for VAD/STT compatibility)
+class _STTSegment:
+    __slots__ = ("text", "start", "end")
+    def __init__(self, text: str, start: float, end: float):
+        self.text = text; self.start = start; self.end = end
+
 
 # Machine-aware device selection so the pipeline runs anywhere
 # (Mac M1 Pro MPS, NVIDIA CUDA, CPU-only Windows, Kaggle T4).
@@ -839,7 +844,7 @@ async def route_inventory():
 
 def default_strategy() -> str:
     """Default cutting strategy supplied by the hardware preset."""
-    value = os.environ.get("BP_DEFAULT_STRATEGY", "phrase")
+    value = os.environ.get("BP_DEFAULT_STRATEGY", "agree")
     return value if value in STRATEGIES else "phrase"
 
 
@@ -1837,6 +1842,17 @@ async def _process_speech_segment_pipeline(
         # Use the session-specific STT model
         if pretranscribed is not None:
             transcribed_segments, stt_time, detected_source_lang = [], 0.0, None
+        elif hasattr(stt_model_instance, "open_stream"):
+            # Streaming STT engines (Nemotron, whisper_streaming) expose open_stream/stream_feed,
+            # not transcribe_audio. The implementation is single-cycle per stream
+            # (open -> feed final -> drain done -> read loop ends), so open a fresh stream
+            # per segment rather than caching one across segments.
+            st = await loop.run_in_executor(None, stt_model_instance.open_stream,
+                                            None if source_lang == "auto" else source_lang)
+            words = await loop.run_in_executor(None, stt_model_instance.stream_feed, st, audio_segment_np, True)
+            transcribed_segments = [_STTSegment(w[0], w[1], w[2]) for w in (words or []) if w]
+            stt_time = 0.0
+            detected_source_lang = None
         else:
             # Short segments (< 1.5s): Whisper's VAD tends to kill them as silence.
             # Use vad_filter=False for short segments, True for long ones.
@@ -1884,7 +1900,8 @@ async def _process_speech_segment_pipeline(
             _r = _room.get_room(_rid, create=False)
             if _r and _r.listeners:
                 _r.src_lang = source_lang
-                _r.publish(transcribed_text.strip(), source_lang, onset=segment_start_time - audio_segment_np.size / AUDIO_SAMPLE_RATE)
+                _r.publish(transcribed_text.strip(), source_lang, onset=segment_start_time - audio_segment_np.size / AUDIO_SAMPLE_RATE,
+                           stt_engine=type(stt_model_instance).__name__)
 
         # Track last non-empty transcription for promoting to final if the tail segment is too short
         session_data["last_transcription_text"] = transcribed_text
