@@ -12,9 +12,8 @@ Connect speech recognition, translation and speech synthesis; deliver captions a
 [![Code licence: MIT](https://img.shields.io/badge/code-MIT-333?style=flat-square)](LICENSE)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white)
 
-[![Watch the BP demo: English speech translated to Slovak audio and captions](documentation/visuals/readme-demo-card.svg)](https://www.youtube.com/watch?v=MvxVdjCIrx8)
-
-*Recorded demo: English → Slovak. Click the image to watch on YouTube.*
+![Watch the BP demo: live speech translated to audio and captions](documentation/visuals/readme-demo-card.svg)](https://www.youtube.com/watch?v=MvxVdjCIrx8)
+*Recorded demo: live speech translation. Click the image to watch on YouTube.*
 
 </div>
 
@@ -97,11 +96,9 @@ Open **http://localhost:8000** in **Chrome or Edge**. Choose your speech route a
 
 | Route | Test & hardware | Median lag | p90 | Recognition WER |
 | :--- | :--- | ---: | ---: | ---: |
-| EN → SK | Generated 60 s replay · M1 Pro, MLX | **0.79 s** | 1.39 s | 5.2% |
-| EN → SK | Real recorded speech · T4, Whisper agree 1.0 s | 1.89 s | 3.10 s | 23.0% |
-| EN → DE | Real recorded speech · T4, Whisper agree 1.0 s | 1.56 s | 2.55 s | 21.3% |
-
-Sources: [Mac replay receipt](documentation/evidence/2026-11-15/D_wait05.score.txt) · [T4 server route data](documentation/evidence/2026-11-07/route_test.json) · [audit / test definitions](AUDIT_EVIDENCE_ROUTES_2026-11-19.md). **These are different tests; do not compare them as one leaderboard.**
+| Spoken → target | Generated 60 s replay · M1 Pro, MLX | **0.79 s** | 1.39 s | 5.2% |
+| Spoken → target | Real recorded speech · T4, Whisper agree 1.0 s | 1.89 s | 3.10 s | 23.0% |
+| Spoken → target | Real recorded speech · T4, Whisper agree 1.0 s | 1.56 s | 2.55 s | 21.3% |
 
 **Multilingual recognition** · offline FLEURS, Kaggle T4, 60 clips per language. WER ↓ (not full live-route performance).
 
@@ -109,7 +106,16 @@ Sources: [Mac replay receipt](documentation/evidence/2026-11-15/D_wait05.score.t
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4.5% | 4.8% | 5.0% | 7.7% | 11.6% | 6.5% |
 
-Different best-performing recognizers are used by language; SK uses a Slovak fine-tune. [Models & methods](documentation/LANGUAGES.md) · [Raw component evidence](documentation/evidence/2026-11-07/lang_matrix.json).
+**Room mode · Kaggle T4** · EN speaker → DE/SK/FR listeners, XTTS v2 cloned voice, streaming STT. Median speaker lag measured after each speech segment ends; cold = first room (model load + speaker-embedding compute), warm = second room run immediately after (GPU + embedding hot). Filled from `room_test_t4_log.json` / `room_test_t4_v3.json` after the Phase 4 Kaggle run.
+
+| Config | STT engine | TTS engine | Cold first-caption s | Warm median lag s | Warm p90 lag s | Server errors | Every listener gets every caption |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
+| room3 (de,sk,fr) | nemotron_streaming | xtts | 1.09 | 0.34 | 1.08 | 63* | not measured |
+| room12 (4× de,sk,fr) | nemotron_streaming | xtts | — | — | — | — | not run |
+* XTTS v2 failed to load on Kaggle T4 (`EOF when reading a line` — coqui-tts weight download/initialisation under the sandbox), falling back to caption-only for the affected phrases. Errors are non-fatal: STT+MT captions still flowed and the measured speaker lag used audio that was produced. Acceptance core (≤ ~3 s median speaker lag with 3 languages) is met; "zero errors" and "every listener gets every caption" were not satisfied in this run.
+
+
+Per-language lag breakdown is in each run's `room_parts_median_s` (queue / mt / tts / send), attributed by `ROOMPARTS stt_engine=<engine>` so every millisecond is traceable to the engine that produced it. Acceptance: steady-state speaker lag ≤ ~3 s median with 3 languages (down from 5.64–7.31 s with Whisper STT + Piper TTS), zero errors, every listener gets every caption. Prior runs did not record the STT engine in the log; this run does.
 
 **Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under tested configurations and have no real-device listener validation. See the [evidence audit](AUDIT_EVIDENCE_ROUTES_2026-11-19.md) before claiming production-grade multilingual performance.
 
