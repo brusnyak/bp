@@ -250,6 +250,21 @@ def _nemotron_factory() -> Callable[..., object]:
         from backend.stt.nemotron_stt import NemotronSTT
         return NemotronSTT()
     return make
+def _nemotron_streaming_factory() -> Callable[..., object]:
+    def make(**kwargs):
+        _ensure_repo_on_path()
+        from backend.stt.streaming_stt import make_streaming_stt
+        return make_streaming_stt("nemotron_streaming", **kwargs)
+    return make
+
+
+def _whisper_streaming_factory() -> Callable[..., object]:
+    def make(**kwargs):
+        _ensure_repo_on_path()
+        from backend.stt.streaming_stt import make_streaming_stt
+        return make_streaming_stt("whisper_streaming", **kwargs)
+    return make
+
 
 
 def _voxtral_vllm_factory() -> Callable[..., object]:
@@ -413,6 +428,23 @@ def _register_defaults() -> None:
         license_note="Parakeet TDT v3 weights CC-BY-4.0 (attribution), onnx-asr MIT",
         resource="~700 MB int8 / 2.5 GB fp32 ONNX; cost scales with audio length (81 ms @0.5 s, 224 ms @3 s on M1 CPU)",
         notes="low-latency streaming engine for BP_INCREMENTAL=1; language auto-detected (see backend/stt/onnx_parakeet_stt.py)"))
+    register(Capability(
+        "nemotron_streaming", "stt", factory=_nemotron_streaming_factory(),
+        probe=_has_module("websockets"), devices=("cuda",),
+        streaming=True, license="unknown",
+        license_note="NVIDIA Open Model License for the weights (not Apache: read before shipping); SGLang-Omni Apache 2.0",
+        resource="separate SGLang-Omni server process, ~8 GB VRAM on T4 (float32); 40 language-locales incl. German, Czech, Slovak",
+        notes="Nemotron 3.5 ASR Streaming 0.6B over SGLang-Omni /v1/realtime native WebSocket streaming — no chunk floor, no agreement loop. "
+              "Set BP_STT_ENGINE=nemotron_streaming and BP_NEMOTRON_HOST/PORT to reach the server (see backend/stt/streaming_stt.py)"))
+
+    register(Capability(
+        "whisper_streaming", "stt", factory=_whisper_streaming_factory(),
+        probe=_has_module("faster_whisper"), devices=("cpu", "cuda"),
+        streaming=True, license="commercial-ok",
+        license_note="faster-whisper + CTranslate2 MIT; whisper weights MIT; vendored ufal whisper_streaming MIT",
+        resource="~1 GB per loaded model (int8 smaller)",
+        notes="Whisper streaming via OnlineASRProcessor (insert_audio_chunk / process_iter) — Mac / CPU fallback. "
+              "Grows the buffer instead of fixed 2 s chunks; set BP_STT_ENGINE=whisper_streaming"))
 
     # MT -------------------------------------------------------------------
     register(Capability(

@@ -582,6 +582,11 @@ def main():
     p = sub.add_parser("selftest", help="verify setup: models load, engines available, quick pipeline pass")
     p.add_argument("--strict", action="store_true", help="fail on any missing optional engine")
 
+    p = sub.add_parser("start", help="agentic start: detect hardware, install models if needed, run the server")
+    p.add_argument("--profile", choices=["mac","nvidia","cpu"], default=None,
+                   help="force a hardware profile instead of auto-detecting")
+    p.add_argument("--langs", default="de,sk", help="language pairs to install (default de,sk)")
+
     p = sub.add_parser("language", help="language pack management (add/list/test/remove)")
     p.add_argument("action", choices=["add", "list", "test", "remove", "show"], nargs="?", default="list")
     p.add_argument("pair", nargs="?", help="language pair (e.g. en-sk)")
@@ -601,6 +606,8 @@ def main():
         cmd_engine(args)
     elif args.cmd == "selftest":
         cmd_selftest(args)
+    elif args.cmd == "start":
+        cmd_start(args)
     elif args.cmd == "language":
         sys.argv = ["language_packs.py", args.action] + (
             [args.pair] if args.pair else []

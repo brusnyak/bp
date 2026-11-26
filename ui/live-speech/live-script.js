@@ -157,8 +157,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Enumerate devices on page load
-    enumerateAudioOutputDevices();
+    // Enumerate devices on page load (never fatal: mic may be blocked/headless)
+    try {
+        enumerateAudioOutputDevices();
+    } catch (e) {
+        console.warn('Frontend: output enumeration failed at init:', e);
+        if (virtualMicHint) virtualMicHint.textContent = 'Audio devices unavailable — you can still start the demo.';
+    }
 
     // Re-enumerate when devices change (e.g., virtual device installed/removed)
 

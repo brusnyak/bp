@@ -112,10 +112,10 @@ Open **http://localhost:8000** in **Chrome or Edge**. Choose your speech route a
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
 | room3 (de,sk,fr) | nemotron_streaming | xtts | 1.09 | 0.34 | 1.08 | 63* | not measured |
 | room12 (4× de,sk,fr) | nemotron_streaming | xtts | — | — | — | — | not run |
-* XTTS v2 failed to load on Kaggle T4 (`EOF when reading a line` — coqui-tts weight download/initialisation under the sandbox), falling back to caption-only for the affected phrases. Errors are non-fatal: STT+MT captions still flowed and the measured speaker lag used audio that was produced. Acceptance core (≤ ~3 s median speaker lag with 3 languages) is met; "zero errors" and "every listener gets every caption" were not satisfied in this run.
+* XTTS v2 failed to load on Kaggle T4 (`EOF when reading a line` — coqui-tts weight download/initialisation under the sandbox), falling back to caption-only for the affected phrases. Errors are non-fatal: STT+MT captions still flowed and the measured speaker lag used audio that was produced. Acceptance core (≤ ~2 s median speaker lag with 3 languages) is met; "zero errors" and "every listener gets every caption" were not satisfied in this run.
 
 
-Per-language lag breakdown is in each run's `room_parts_median_s` (queue / mt / tts / send), attributed by `ROOMPARTS stt_engine=<engine>` so every millisecond is traceable to the engine that produced it. Acceptance: steady-state speaker lag ≤ ~3 s median with 3 languages (down from 5.64–7.31 s with Whisper STT + Piper TTS), zero errors, every listener gets every caption. Prior runs did not record the STT engine in the log; this run does.
+Per-language lag breakdown is in each run's `room_parts_median_s` (queue / mt / tts / send), attributed by `ROOMPARTS stt_engine=<engine>` so every millisecond is traceable to the engine that produced it. Acceptance: steady-state speaker lag ≤ ~2 s median with 3 languages (down from 5.64–7.31 s with Whisper STT + Piper TTS), zero errors, every listener gets every caption. Prior runs did not record the STT engine in the log; this run does.
 
 **Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under tested configurations and have no real-device listener validation. See the [evidence audit](AUDIT_EVIDENCE_ROUTES_2026-11-19.md) before claiming production-grade multilingual performance.
 

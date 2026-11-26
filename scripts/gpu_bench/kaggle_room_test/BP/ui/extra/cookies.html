@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <title>Cookies and local storage · Real-Time Speech Translation</title>
+    <meta name="description" content="What Real-Time Speech Translation stores in your browser.">
+    <script>document.documentElement.classList.add("js");</script>
+    <link rel="stylesheet" href="/ui/vendor/fonts.css">
+    <link rel="stylesheet" href="/ui/vendor/material-symbols.css">
+    <link rel="stylesheet" href="/ui/global-styles.css">
+    <link rel="stylesheet" href="/ui/site.css?v=20261105">
+    <link rel="stylesheet" href="/ui/extra/extra.css">
+</head>
+<body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar" id="bar">
+        <div class="wrap">
+            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+            <div class="bar-actions">
+                <a class="cta small" href="/ui/live-speech/live.html?v=20261115-local">Open live translation</a>
+                <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined"></span></button>
+            </div>
+        </div>
+    </header>
+    <main id="main">
+        <div class="wrap">
+            <div class="doc-head">
+                <h1>Cookies and local storage</h1>
+                <p>Draft, written 2026-11-05 from the code. Not reviewed by a lawyer.</p>
+            </div>
+            <div class="doc-layout">
+                <nav class="toc" aria-label="On this page"><h2>On this page</h2><ol id="toc"></ol></nav>
+                <div class="prose">
+
+<div class="summary">
+    <div><strong>No app cookies</strong><span>The app&rsquo;s own code sets none.</span></div>
+    <div><strong>Local storage</strong><span>A few settings stay in your browser.</span></div>
+    <div><strong>Third parties may</strong><span>The YouTube player can set its own.</span></div>
+</div>
+<section id="own">
+<h2>What the app stores in your browser</h2>
+<p>The app uses your browser&rsquo;s local storage, not cookies. It is checked against the source code (no <code>document.cookie</code> or <code>Set-Cookie</code> use).</p>
+<div class="table-scroll"><table class="data-table">
+<thead><tr><th>Key</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>userToken</code></td><td>Short-lived anonymous token for the local session.</td></tr>
+<tr><td><code>theme</code></td><td>Remembers light or dark mode.</td></tr>
+<tr><td><code>preferredAudioOutput</code></td><td>Remembers your playback device.</td></tr>
+<tr><td><code>bp.playbackRate</code></td><td>Remembers your translation speed setting.</td></tr>
+</tbody></table></div>
+<p>The app also keeps a service-worker cache of its own pages and scripts so the interface can load again on a flaky network. It never caches translations, voices or API responses.</p>
+</section>
+<section id="third">
+<h2>Third parties</h2>
+<p>Fonts and icons come from this server. YouTube serves the demo thumbnail, and the video player loads from <code>youtube-nocookie.com</code> only when you press play; YouTube may set its own cookies at that point. See the <a href="/ui/extra/privacy.html?v=20261115-local">privacy policy</a>.</p>
+</section>
+<section id="clear">
+<h2>Clearing it</h2>
+<p>To remove everything, clear this site&rsquo;s data in your browser settings.</p>
+</section>
+
+                </div>
+            </div>
+        </div>
+    </main>
+    <footer class="foot">
+        <div class="wrap">
+            <div class="foot-top">
+                <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+                <nav aria-label="Footer">
+                    <a href="/ui/extra/about.html">About</a>
+                    <a href="/ui/extra/faq.html?v=20261115-local">FAQ</a>
+                    <a href="/ui/extra/feedback.html">Feedback</a>
+                    <a href="/ui/extra/privacy.html?v=20261115-local">Privacy</a>
+                    <a href="/ui/extra/terms.html?v=20261115-local">Terms</a>
+                    <a href="/ui/extra/cookies.html?v=20261115-local">Cookies</a>
+                </nav>
+            </div>
+            <small>&copy; 2026 Yegor Brusnyak. Code is MIT-licensed; model and voice licences differ (see NOTICE.md in the repository).</small>
+        </div>
+    </footer>
+    <script src="/ui/theme-toggle.js"></script>
+    <script src="/ui/extra/doc.js"></script>
+    <script src="/ui/i18n/i18n.js"></script>
+</body>
+</html>

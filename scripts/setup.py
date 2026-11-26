@@ -50,6 +50,51 @@ def plan(langs: str, profile: str | None):
 ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 
 
+def _find_compatible_python() -> str | None:
+    """Return a Python 3.10-3.12 interpreter that has a working `venv` module
+    (the pinned numpy/numba stack has no wheels beyond 3.12; some 3.11 builds
+    ship without venv). Re-execs into it if the current one is unsuitable."""
+    candidates = []
+    if (3, 10) <= sys.version_info[:2] <= (3, 12):
+        candidates.append(sys.executable)
+    for cand in ("python3.12", "python3.11", "python3.10", "python3"):
+        p = shutil.which(cand)
+        if p and p not in candidates and (3, 10) <= _version_of(p)[:2] <= (3, 12):
+            candidates.append(p)
+    for cand in ("/opt/homebrew/bin/python3.12", "/opt/homebrew/bin/python3.11",
+                 "/opt/homebrew/bin/python3.10", "/usr/local/bin/python3.11",
+                 "/usr/bin/python3.11"):
+        if os.path.exists(cand) and cand not in candidates and (3, 10) <= _version_of(cand)[:2] <= (3, 12):
+            candidates.append(cand)
+    for python in candidates:
+        if _venv_works(python):
+            return python
+    return None
+
+
+def _venv_works(python: str) -> bool:
+    """True if `python -m venv` can actually create a venv."""
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="bp-venv-test-")
+    try:
+        r = subprocess.run([python, "-m", "venv", tmp], capture_output=True, text=True, timeout=60)
+        return r.returncode == 0
+    except Exception:
+        return False
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _version_of(python: str) -> tuple[int, ...]:
+    import subprocess
+    try:
+        out = subprocess.run([python, "-c", "import sys; print('.'.join(map(str, sys.version_info[:2])))"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        return tuple(int(x) for x in out.split("."))
+    except Exception:
+        return (99, 99)
+
+
 def step(msg):
     print(f"\n==> {msg}", flush=True)
 
@@ -77,8 +122,16 @@ def main():
     a = ap.parse_args()
     t0 = time.time()
 
-    if not (3, 10) <= sys.version_info[:2] <= (3, 12):
-        sys.exit(f"Python 3.10-3.12 required (found {sys.version.split()[0]}). The pinned numpy/numba stack has no wheels beyond 3.12.")
+    # Ensure we run under a compatible interpreter (3.10-3.12). Self-re-exec so
+    # `make install` / `python3 scripts/setup.py` works even when system python3
+    # is 3.14+ (no venv / no wheels beyond 3.12).
+    py = _find_compatible_python()
+    if py is None:
+        sys.exit("Python 3.10-3.12 required for the pinned numpy/numba stack "
+                 "(found %s). Install one, e.g. `brew install python@3.11`, then re-run."
+                 % sys.version.split()[0])
+    if py != sys.executable:
+        os.execv(py, [py, __file__] + sys.argv[1:])
 
     step("Virtual environment (.venv)")
     if not PY.exists():

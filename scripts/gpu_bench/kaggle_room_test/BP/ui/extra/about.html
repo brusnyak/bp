@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <title>About · Real-Time Speech Translation</title>
+    <meta name="description" content="What Real-Time Speech Translation is and where it stands.">
+    <script>document.documentElement.classList.add("js");</script>
+    <link rel="stylesheet" href="/ui/vendor/fonts.css">
+    <link rel="stylesheet" href="/ui/vendor/material-symbols.css">
+    <link rel="stylesheet" href="/ui/global-styles.css">
+    <link rel="stylesheet" href="/ui/site.css?v=20261105">
+    <link rel="stylesheet" href="/ui/extra/extra.css">
+</head>
+<body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar" id="bar">
+        <div class="wrap">
+            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+            <div class="bar-actions">
+                <a class="cta small" href="/ui/live-speech/live.html?v=20261115-local">Open live translation</a>
+                <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined"></span></button>
+            </div>
+        </div>
+    </header>
+    <main id="main">
+        <div class="wrap">
+            <div class="doc-head">
+                <h1>About</h1>
+                <p>A research prototype that turns spoken English into Slovak or Czech captions and speech.</p>
+            </div>
+            <div class="doc-single">
+                
+                <div class="prose">
+
+<section>
+<h2>What it is</h2>
+<p>Real-Time Speech Translation turns spoken English into Slovak or Czech captions and speech while the speaker is still talking. It is a local-first research prototype for meetings and presentations, where listeners need captions and translated speech from a single source.</p>
+<p>Status: research prototype, not yet used in a live meeting.</p>
+</section>
+<section>
+<h2>Where it stands</h2>
+<div class="table-scroll"><table class="data-table">
+<thead><tr><th>Area</th><th>Current state</th></tr></thead>
+<tbody>
+<tr><td>Languages</td><td>English to Slovak and English to Czech work. Slovak and Czech to English are experimental.</td></tr>
+<tr><td>Speed</td><td>About 0.6&ndash;0.8 s from the end of a pause to the first translated sound on an M-series Mac. Listener delay per word is higher: a mean of 2.5 s on the same Mac in a dated benchmark.</td></tr>
+<tr><td>Sessions</td><td>One session on one machine has been measured. Concurrent load has not.</td></tr>
+<tr><td>Voice</td><td>The default voice is generic Piper. Personal voice cloning is research.</td></tr>
+</tbody></table></div>
+<p>The numbers and their limits are on the <a href="/#evidence">evidence section</a> of the home page.</p>
+</section>
+<section>
+<h2>What it is built from</h2>
+<ul>
+<li><strong>FastAPI</strong> and WebSocket for the server.</li>
+<li><strong>WebRTC VAD</strong> to cut speech into segments.</li>
+<li><strong>faster-whisper</strong> for speech to text.</li>
+<li><strong>Opus-MT</strong> through CTranslate2 for translation.</li>
+<li><strong>Piper</strong> for speech. OmniVoice is the voice-cloning research option and needs a GPU.</li>
+</ul>
+</section>
+<section>
+<h2>Source and contact</h2>
+<p>Built by Yegor Brusnyak. The code is on <a href="https://github.com/brusnyak/bp" rel="noopener noreferrer">GitHub</a>. For questions or problems use the <a href="/ui/extra/feedback.html">feedback page</a>.</p>
+</section>
+
+                </div>
+            </div>
+        </div>
+    </main>
+    <footer class="foot">
+        <div class="wrap">
+            <div class="foot-top">
+                <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+                <nav aria-label="Footer">
+                    <a href="/ui/extra/about.html">About</a>
+                    <a href="/ui/extra/faq.html?v=20261115-local">FAQ</a>
+                    <a href="/ui/extra/feedback.html">Feedback</a>
+                    <a href="/ui/extra/privacy.html?v=20261115-local">Privacy</a>
+                    <a href="/ui/extra/terms.html?v=20261115-local">Terms</a>
+                    <a href="/ui/extra/cookies.html?v=20261115-local">Cookies</a>
+                </nav>
+            </div>
+            <small>&copy; 2026 Yegor Brusnyak. Code is MIT-licensed; model and voice licences differ (see NOTICE.md in the repository).</small>
+        </div>
+    </footer>
+    <script src="/ui/theme-toggle.js"></script>
+    <script src="/ui/extra/doc.js"></script>
+    <script src="/ui/i18n/i18n.js"></script>
+</body>
+</html>

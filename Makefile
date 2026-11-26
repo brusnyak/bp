@@ -1,4 +1,4 @@
-.PHONY: install run test test-ui i18n demo-check demo-audio lab clean help check-docs check-public check-ui
+.PHONY: install run quickstart test test-ui i18n demo-check demo-audio lab clean help check-docs check-public check-ui
 
 # Same commands on every OS; the real work lives in scripts/setup.py.
 ifeq ($(OS),Windows_NT)
@@ -14,6 +14,16 @@ install: ## Venv + deps + .env + certs + Piper voices + MT models (add DEV=1 for
 
 run: ## Run the server on http://localhost:8000 (loopback only; BP_HOST=0.0.0.0 for LAN; BP_HTTPS=1 for HTTPS). PRESET=mac|nvidia|cpu loads presets/<name>.env (not on Windows).
 	@if [ -n "$(PRESET)" ]; then set -a; . ./presets/$(PRESET).env; set +a; fi; $(VENV_PY) app.py
+
+quickstart: ## One-command plug-and-play: idempotent install (models + venv) then start the server. Defaults to mac; override PRESET=nvidia|cpu. Safe to re-run.
+	$(MAKE) install
+	@if [ -z "$(PRESET)" ]; then \
+		if [ "$$(uname -s)" = "Darwin" ]; then PRESET=mac; \
+		elif command -v nvidia-smi >/dev/null 2>&1; then PRESET=nvidia; \
+		else PRESET=cpu; fi; \
+		echo "==> Detected profile: $$PRESET"; \
+	fi; \
+	$(MAKE) run PRESET=$$PRESET
 
 test: ## Run the backend test suite.
 	export BP_DISABLE_RATE_LIMIT=1; $(VENV_PY) -m pytest test/hardware_test.py test/hardware_scan_tests.py test/vad_tests.py test/mt_model_tests.py test/backend_api_tests.py test/guest_session_tests.py test/voice_reference_tests.py test/strategy_tests.py test/security_tests.py test/config_tests.py test/readiness_regression_test.py test/language_evidence_test.py test/incremental_tests.py test/crossfade_tests.py test/lag_trace_tests.py test/ui_manifest_test.py test/prosody_tests.py test/mlx_guard_tests.py test/onnx_parakeet_words_test.py test/setup_plan_test.py test/tts_route_registry_test.py test/cuda_libs_test.py test/room_tests.py test/voxtral_stream_tests.py test/voxtral_vllm_tests.py test/omni_pace_tests.py test/room_join_tests.py test/catalog_tests.py -q

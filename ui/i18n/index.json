@@ -9,106 +9,106 @@
    "preview": false,
    "raw": 0,
    "reviewed": 1.0,
-   "strings": 424
+   "strings": 463
   },
   {
    "code": "cs",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 424,
+   "drafts": 411,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 424
+   "strings": 411
   },
   {
    "code": "de",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 197,
-   "machine_draft": false,
+   "drafts": 186,
+   "machine_draft": true,
    "preview": false,
    "raw": 0,
-   "reviewed": 0.54,
-   "strings": 424
+   "reviewed": 0.49,
+   "strings": 411
   },
   {
    "code": "es",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 424,
+   "drafts": 411,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 424
+   "strings": 411
   },
   {
    "code": "fr",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 424,
+   "drafts": 411,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 424
+   "strings": 411
   },
   {
    "code": "hu",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 424,
+   "drafts": 411,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 424
+   "strings": 411
   },
   {
    "code": "pl",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 424,
+   "drafts": 411,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 424
+   "strings": 411
   },
   {
    "code": "ro",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 424,
+   "drafts": 411,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 424
+   "strings": 411
   },
   {
    "code": "sk",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 197,
-   "machine_draft": false,
+   "drafts": 186,
+   "machine_draft": true,
    "preview": false,
    "raw": 0,
-   "reviewed": 0.54,
-   "strings": 424
+   "reviewed": 0.49,
+   "strings": 411
   },
   {
    "code": "uk",
-   "coverage": 1.0,
+   "coverage": 0.89,
    "dir": "ltr",
-   "drafts": 423,
+   "drafts": 410,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 424
+   "strings": 411
   }
  ]
 }

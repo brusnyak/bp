@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <title>Privacy Policy · Real-Time Speech Translation</title>
+    <meta name="description" content="What Real-Time Speech Translation processes, stores and shares.">
+    <script>document.documentElement.classList.add("js");</script>
+    <link rel="stylesheet" href="/ui/vendor/fonts.css">
+    <link rel="stylesheet" href="/ui/vendor/material-symbols.css">
+    <link rel="stylesheet" href="/ui/global-styles.css">
+    <link rel="stylesheet" href="/ui/site.css?v=20261105">
+    <link rel="stylesheet" href="/ui/extra/extra.css">
+</head>
+<body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar" id="bar">
+        <div class="wrap">
+            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+            <div class="bar-actions">
+                <a class="cta small" href="/ui/live-speech/live.html?v=20261115-local">Open live translation</a>
+                <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined"></span></button>
+            </div>
+        </div>
+    </header>
+    <main id="main">
+        <div class="wrap">
+            <div class="doc-head">
+                <h1>Privacy Policy</h1>
+                <p>Draft, written 2026-11-05 from the code. Not reviewed by a lawyer.</p>
+            </div>
+            <div class="doc-layout">
+                <nav class="toc" aria-label="On this page"><h2>On this page</h2><ol id="toc"></ol></nav>
+                <div class="prose">
+
+<div class="summary">
+    <div><strong>Audio is not stored</strong><span>Microphone audio is processed on this machine; optional session logging can save it.</span></div>
+    <div><strong>No tracking</strong><span>No analytics or advertising code. Session logging is optional.</span></div>
+    <div><strong>Recordings stay until deleted</strong><span>There is no automatic expiry; delete references from the live page.</span></div>
+</div>
+<section id="processed">
+<h2>What the software processes</h2>
+<p>This describes what the software does. If you run it yourself, you are the operator and this applies to your installation.</p>
+<div class="table-scroll"><table class="data-table">
+<thead><tr><th>Data</th><th>What happens</th><th>Stored?</th></tr></thead>
+<tbody>
+<tr><td>Microphone audio</td><td>Streamed to the server you are connected to, converted to text and translated. Nothing is sent to a third-party speech service by default.</td><td>Only if session logging is enabled</td></tr>
+<tr><td>Guest session</td><td>Each session gets a distinct random identifier and a signed token that expires after 2 hours. No identity database is created. A random signing secret stays in a private local file unless supplied by the environment.</td><td>No</td></tr>
+<tr><td>Voice recordings</td><td>Only if you record or upload a voice for a personal voice. You can select or delete them in the live page. Up to five files are kept in speaker_voices/.</td><td>Yes, on this machine</td></tr>
+<tr><td>Server logs</td><td>Timings, language pairs and text lengths for troubleshooting. They contain no spoken words and no session tokens.</td><td>On the server</td></tr>
+<tr><td>Session logs</td><td>Off by default. If the operator enables them (<code>BP_LOG_SESSIONS=1</code>), the server writes transcripts, translations and timings to local files for accuracy review. Operators must tell participants before enabling this.</td><td>Only if enabled</td></tr>
+<tr><td>Browser storage</td><td>An anonymous session token, theme and chosen output device, kept in your browser. See <a href="/ui/extra/cookies.html?v=20261115-local">cookies and local storage</a>.</td><td>In your browser</td></tr>
+</tbody></table></div>
+</section>
+<section id="where">
+<h2>Where your audio goes</h2>
+<p>To the machine that runs the translator. If you run BP yourself (<code>make run</code> on localhost), nothing leaves your computer. If you explicitly connect over a LAN, audio goes to the machine running BP. Optional session logging can save audio and text there. The live page says which case you are in.</p>
+</section>
+<section id="third-parties">
+<h2>Requests your browser makes to others</h2>
+<p>Fonts and icons are served by this server. The demo thumbnail loads from YouTube, and the video player loads from YouTube only when you press play. YouTube sees your IP address then. There is no analytics or advertising code.</p>
+</section>
+<section id="operator">
+<h2>Who is responsible</h2>
+<p>If you run a copy of this application, you are the operator of that deployment. Provide your users with a contact for privacy requests. Voice recordings are stored on the basis of your consent when you upload them, and you can withdraw it by deleting them.</p>
+</section>
+<section id="retention">
+<h2>Sharing and retention</h2>
+<p>The software does not share your data with anyone. Recordings and logs stay on the server until the operator deletes them. Reference files and optional logs have no automatic expiry. Delete references from the live page and remove local logs when no longer needed.</p>
+</section>
+<section id="rights">
+<h2>Your rights</h2>
+<p>You can ask the operator to access, correct or delete your data, or to restrict its processing. Contact the operator through the <a href="/ui/extra/feedback.html">feedback page</a>. You can also complain to the Slovak data protection authority (<a href="https://dataprotection.gov.sk" rel="noopener noreferrer">Úrad na ochranu osobných údajov</a>). Voice recordings can reveal identity, so upload only recordings of your own voice.</p>
+</section>
+<section id="changes">
+<h2>Changes</h2>
+<p>This page is updated when the software&rsquo;s data handling changes. The date above shows the last review.</p>
+</section>
+
+                </div>
+            </div>
+        </div>
+    </main>
+    <footer class="foot">
+        <div class="wrap">
+            <div class="foot-top">
+                <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+                <nav aria-label="Footer">
+                    <a href="/ui/extra/about.html">About</a>
+                    <a href="/ui/extra/faq.html?v=20261115-local">FAQ</a>
+                    <a href="/ui/extra/feedback.html">Feedback</a>
+                    <a href="/ui/extra/privacy.html?v=20261115-local">Privacy</a>
+                    <a href="/ui/extra/terms.html?v=20261115-local">Terms</a>
+                    <a href="/ui/extra/cookies.html?v=20261115-local">Cookies</a>
+                </nav>
+            </div>
+            <small>&copy; 2026 Yegor Brusnyak. Code is MIT-licensed; model and voice licences differ (see NOTICE.md in the repository).</small>
+        </div>
+    </footer>
+    <script src="/ui/theme-toggle.js"></script>
+    <script src="/ui/extra/doc.js"></script>
+    <script src="/ui/i18n/i18n.js"></script>
+</body>
+</html>

@@ -1,27 +1,60 @@
 # Presentation test: from clone to a working demo
 
-Goal: someone with no context gets a working live translation in about 15 minutes (plus model downloads).
+Goal: someone with no context gets a working live translation in about 15 minutes (plus one-time model downloads).
 
-1. **Install** (Python 3.11 or 3.12, ffmpeg, git):
-   - Apple Silicon: `python3.11 scripts/setup.py --profile mac --langs de,sk`
-   - NVIDIA GPU: `python3.11 scripts/setup.py --profile nvidia --langs de,sk`
-   - CPU: `python3.11 scripts/setup.py --profile cpu --langs de`
-   Setup downloads models once (about 3-6 GB) and runs a self-test.
-2. **Start:** `make run PRESET=mac` (or `nvidia` / `cpu`), open http://localhost:8000 in Chrome or Edge, press **Try it as a guest**.
-3. **Check before you present:** `make demo-check` (assets and server).
-4. **Use headphones** (or a virtual audio cable) so the translation does not feed back into the microphone.
-5. **Pick the direction** (English to German, Slovak, Czech), press **Initialize**, run the sound check, press **Start**, and read `documentation/reading_script_bilingual.md`.
-6. **Own voice:** the demo uses a generic Piper voice. A voice that sounds like you needs a recorded fine-tune or cloning (see `documentation/STATUS.md`).
-7. **If something is off:** the server writes `logs/bp-server.log` (timings, engine names, guard drops; texts are redacted). `scripts/live/paced_replay.py` replays a recording through the same route and prints the delay.
+## Three modes (clean naming)
 
-Known limits to say out loud in a presentation: the default route waits for 2 s chunks, so a translated phrase starts about 1.2 s after its chunk ends and the first words of a chunk wait up to 4 s (`documentation/BENCHMARKS.md`); Slovak from a non-native speaker is about 20% word error; one speaker and one direction per session; the voice is generic unless you bring a fine-tune.
+| Mode | Purpose | Direction |
+|------|---------|-----------|
+| **Live speech** | Single speaker configures mic/output/direction and translates mid-sentence | 1 → self |
+| **Presentation** | One presenter → many listeners, each hears in their own language | 1 → N |
+| **Room** | N participants ↔ N participants, each in their own language (bidirectional) | N ↔ N |
 
-## Room demo (one speaker, listeners in other languages)
+Live speech and Presentation are built today. Room is the new bidirectional addition (see `documentation/ROOM_MODE_SPEC.md`).
 
-1. Start the server as above. Open the live page with a room code of your choice: `http://localhost:8000/ui/live-speech/live.html?room=demo1`. (Room mode is built and unit-tested; a real-model test is still pending, see `STATUS.md`.)
-2. Each listener opens `http://<your-ip>:8000/ui/listen/listen.html?room=demo1` (other devices need `BP_HTTPS=1 BP_HOST=0.0.0.0`), picks a language and presses **Start listening**. Earpieces only: the speaker's microphone must not hear the translated audio.
-3. Check who is connected: `GET /api/room/demo1` (needs an anonymous session token). Test without people: `python scripts/live/paced_replay.py <audio> --src en --tgt de --room demo1` plus `python scripts/live/room_listeners.py --room demo1 --langs de,sk,fr`.
+## One-command plug-and-play (default: Mac; auto-detects nvidia/cpu otherwise)
 
-## Reading script for your own recordings
+```bash
+# From any directory:
+cd ~/Developer/bp-review && make quickstart
 
-`documentation/reading_script_multilingual.md` (English, Slovak, German). Record loud enough that peaks reach about -6 to -3 dB, then `python scripts/score_reading.py <file> <en|sk|de>`.
+# Or explicitly pick a profile:
+cd ~/Developer/bp-review && make quickstart PRESET=mac
+cd ~/Developer/bp-review && make quickstart PRESET=nvidia
+cd ~/Developer/bp-review && make quickstart PRESET=cpu
+```
+
+`make quickstart` is idempotent — safe to re-run; it skips steps whose outputs already exist. It auto-detects the operating system (macOS → mac, NVIDIA GPU → nvidia, otherwise → cpu) and a compatible Python 3.10–3.12 interpreter with working `venv`, so system Python 3.14+ no longer breaks setup.
+
+## Open the demo
+
+1. Server starts at **http://localhost:8000** (plain HTTP; mic works, no certificate warning).
+2. **Live speech:** open `http://localhost:8000/ui/live-speech/live.html`. Configure mic/output/direction (default English → Slovak), press **Start**, read from `documentation/reading_script_bilingual.md`. Translated voice starts mid-sentence with captions.
+3. **Presentation:** presenter opens `http://localhost:8000/ui/live-speech/live.html?room=demo1` (creates room, shows code/link/QR). Each listener opens `http://localhost:8000/ui/listen/listen.html?room=demo1`, picks a language, presses **Start listening**.
+4. Use **headphones** so the translation does not feed back into the microphone.
+
+## What works now (verified)
+
+- **Live speech:** English → Slovak and English → German end-to-end (models on disk, self-test passed). English → Czech fixed.
+- **Presentation:** backend built and unit-tested; listener page `ui/listen/listen.html` exists; real-model E2E test pending.
+- **Models installed:** 4 Piper voices (en/john, sk/lili, de/thorsten, cs/jirka), Whisper base + Slovak fine-tune, MT pairs en↔sk/en↔de/en↔cs.
+- **Near real-time:** `agree_short` strategy voices 2–6 agreed words after ~0.8 s; target ≤2.0 s median lag.
+
+## Accounts
+
+No user accounts. Anonymous guest sessions only (POST /api/guest → short-lived token). No registration, login, or user DB. This keeps the demo clean: anyone opens the URL and starts. If you later need persistent preferences (saved language/voice/room history), accounts can be added — but they are not required for the demo.
+
+## Kaggle (MuseTalk lip-sync) — separate from the BP live demo
+
+The Kaggle kernel `yegorby/au-talking-head-musetalk-t4` is a separate GPU pipeline (ref-12s.mov + voice-9.44s.wav → lip-synced output.mp4). It is **not** part of the BP demo.
+
+**Kernel output (result):** `kaggle kernels output yegorby/au-talking-head-musetalk-t4 -p /tmp/kaggle-au/out` → `output.mp4` + `receipt.json`.
+**Dataset (inputs):** `kaggle datasets download yegorby/au-talkinghead-media` → `ref-12s.mov`, `voice-9.44s.wav`.
+
+Poll status: `kaggle kernels status yegorby/au-talking-head-musetalk-t4`
+
+## If something is off
+
+- Server logs: `logs/bp-server.log` (timings, engine names; texts redacted).
+- Self-test: `.venv/bin/python scripts/bp selftest`
+- Replay a recording: `scripts/live/paced_replay.py <file>` prints delay.

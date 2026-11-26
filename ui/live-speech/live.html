@@ -30,13 +30,14 @@
     <link rel="stylesheet" href="/ui/shared/lang-picker.css" />
     <script src="/ui/vendor/chart.min.js"></script>
 </head>
-  <body>
+  <body data-theme="light">
     <header class="bp-header">
       <div class="bp-wrap bp-header-inner">
         <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true">BP</span><span>Speech Translation</span></a>
         <nav class="bp-nav" aria-label="Pages">
-          <a href="/ui/live-speech/live.html" aria-current="page" data-i18n>Live</a>
-          <a href="/ui/models/models.html" data-i18n>Models</a>
+          <a href="/ui/live-speech/live.html" aria-current="page" data-i18n>Live speech</a>
+          <a href="/ui/listen/listen.html" data-i18n>Presentation</a>
+          <a href="/ui/room/room.html" data-i18n>Room</a>
         </nav>
         <div class="bp-actions">
           <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined" aria-hidden="true"></span></button>
@@ -44,7 +45,7 @@
       </div>
     </header>
     <main class="bp-wrap bp-main">
-      <h1 data-i18n>Live translation</h1>
+      <h1 data-i18n>Live speech</h1>
       <p class="bp-sub" data-i18n>Speak, read the transcript, hear the translation.</p>
       <section class="card controls" aria-label="Translation controls">
         <div class="row row-lang">
@@ -81,6 +82,7 @@
           <button id="soundCheckBtn" type="button" class="btn" aria-describedby="soundCheckStatus" data-i18n>Test microphone</button>
         </div>
         <p id="soundCheckStatus" class="hint" role="status"></p>
+        <p id="virtualMicHint" class="hint" role="status"></p>
         <p id="feedbackWarning" class="hint" role="status" hidden data-i18n>Microphone is open. Use headphones or isolated audio to avoid feedback.</p>
         <div class="row row-room">
           <div class="control-group" id="room-broadcast-group">

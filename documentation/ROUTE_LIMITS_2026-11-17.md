@@ -15,7 +15,7 @@ Na plnú verziu (hlas mojím vlastným hlasom, slovenský vstup a viac posluchá
 
 ## English (same content, for checking)
 
-The prototype runs locally on a MacBook (M1 Pro, 16 GB): English to Slovak / Czech / German, voice starts during the sentence, median lag 0.8 s (p90 1.4 s) on a 60 s test, recognition error 5%. Voice is still generic.
+The prototype runs locally on a MacBook (M1 Pro, 16 GB): live translation from any spoken language to a chosen target, voice starts during the sentence, median lag 0.8 s (p90 1.4 s) on a 60 s test, recognition error 5%. Voice is still generic.
 On GPU tests (Kaggle T4, 16 GB) of voice-cloning models: XTTS v2 first audio at 0.45 s but no Slovak; X-Voice has Slovak and Czech with error up to 11% but needs 2.2-2.7 s per sentence on a T4; Higgs Audio v3 (4B) needs bf16 and about 24 GB, and produced no intelligible audio on a T4.
 For the full version (own voice, Slovak input, several listeners) I need one NVIDIA GPU with 24 GB (Ampere or newer), ideally a processing server with remote access, to finish testing and prepare integration into the conference-room system.
 

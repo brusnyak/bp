@@ -37,10 +37,9 @@ async def listen(base, room, lang, token, seconds, t0, out):
 
 
 async def main(a):
-    status, data = post(a.base, "/api/register", {"username": "roomtest", "email": "roomtest@bp.local", "password": "roomtest-pass-1234"})
-    status, data = post(a.base, "/api/login", {"email": "roomtest@bp.local", "password": "roomtest-pass-1234"})
+    status, data = post(a.base, "/api/guest", {})
     token = data.get("token") or data.get("access_token")
-    if not token: raise SystemExit(f"login failed {status} {data}")
+    if not token: raise SystemExit(f"guest token failed {status} {data}")
     out, t0 = [], time.time()
     await asyncio.gather(*(listen(a.base, a.room, l, token, a.seconds, t0, out) for l in a.langs.split(",")))
     by = {}

@@ -1,6 +1,7 @@
 # BP demo script — LHC technical coordinator (60–90 s video)
 
-**Target:** English → Slovak live speech translation, measured, local pipeline.
+**Target:** Multi-language live speech translation, measured, local pipeline. Any language pair the models support works by swapping engines per route.
+
 **Hardware:** Mac M1 Pro, 16 GB (or NVIDIA box); Chrome/Edge; headphones.
 
 ## What to show (in order)
@@ -8,28 +9,29 @@
 | # | Beat | What the viewer sees/hears | Evidence file |
 |---|------|----------------------------|---------------|
 | 1 | Intro (≈10 s) | "This is BP — local speech translation and live captions. Everything runs on this machine; no cloud speech service." Show hardware label and `localhost:8000` open. | `README.md` |
-| 2 | Speak English | Read EN section A (reading_script_multilingual.md) into the microphone, e.g. "Good morning, and welcome to this live demonstration of speech translation." | reading script |
-| 3 | Transcription + Slovak translation | Show incoming English transcript, then Slovak translation appearing below it. | live page (WebSocket `transcript` / `translation`) |
-| 4 | Slovak speech + captions | Play the generated Slovak audio while Slovak captions display. | pipeline TTS (Piper default) |
-| 5 | Measured latency | Show the lag number with defined start/end: end of English speech → first Slovak audio. Median 0.79 s, p90 1.39 s on this configuration (one run, generated audio). | `documentation/evidence/2026-11-15/D_wait05.json` + `.score.txt` |
-| 6 | Technical terminology | Read EN section B with names/numbers ("Mr. Novák from Bratislava … 3,250 measurements … room 2.17"). Show transcript + Slovak. | reading script B1–B4 |
-| 7 | What needs more | "Slovak input, cloned voices and room mode need a GPU and additional integration work." | STATUS.md limits |
+| 2 | Speak English | Read EN section A into the microphone, e.g. "Good morning, and welcome to this live demonstration of speech translation." | reading script |
+| 3 | Transcription + translation | Show incoming transcript, then translation appearing below it in the chosen target language. | live page (WebSocket `transcript` / `translation`) |
+| 4 | Translation speech + captions | Play the generated target-language audio while captions display. | pipeline TTS (Piper default voice) |
+| 5 | Measured latency | Show the lag number with defined start/end: end of speech → first translated audio. Median 0.79 s, p90 1.39 s on this configuration (one run, generated audio). | `documentation/evidence/2026-11-15/D_wait05.json` + `.score.txt` |
+| 6 | Room mode (multi-listener) | Open the room link/QR on a second device; each listener picks their own language and hears the same speaker translated simultaneously. | room page (`/ui/room/room.html` or `/ui/listen/listen.html?room=ID`) |
+| 7 | What needs more | "Additional language pairs and cloned voices need better compute (GPU)." | STATUS.md limits |
 
 ## Exact configuration
 
 - `make run PRESET=mac` → `http://localhost:8000`
-- Direction: EN → SK (default pair from the page)
+- Direction: any configured pair (default pair from the page; other pairs configurable per route)
 - STT: Whisper turbo (MLX), `agree_short` cutting strategy, `mic=raw` (echo cancellation/AGC off)
-- MT: Opus-MT `en→sk` (CTranslate2)
-- TTS: Piper generic Slovak voice (`sk_SK-lili` default; personal clone not shipped)
+- MT: Opus-MT (CTranslate2) — per route pair
+- TTS: Piper generic voice — per target language
 - Latency target: median ≤ 2.0 s, p90 ≤ 4.5 s (per `NEAR_REALTIME_GOAL.md`)
 
 ## Recording procedure
 
-1. Open `http://localhost:8000` in Chrome/Edge. Select EN → SK. Press Start.
+1. Open `http://localhost:8000` in Chrome/Edge. Select your direction. Press Start.
 2. Record screen + system audio (QuickTime / OBS). Speak clearly at steady pace.
 3. Capture the lag number as it settles (median/p90) — that's the measured evidence.
-4. End with the limitations beat.
+4. Open a second device on the room link/QR to show multi-listener, per-language audio.
+5. End with the limitations beat.
 
 ## What NOT to present as live
 

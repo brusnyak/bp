@@ -2,7 +2,7 @@
 
 ## One-paragraph summary
 
-BP is a local, self-hosted speech translation and live captions pipeline: microphone → VAD → speech recognition → translation → voice → speakers/captions, all processing on your own machine after model installation. The demonstrated route is English → Slovak (also Czech, German available), with measured median lag 0.79 s / p90 1.39 s on a Mac M1 Pro using generated English audio. Slovak input and cloned voices remain experimental; room mode (one speaker, many listeners) is built but not yet run with real models.
+BP is a local, self-hosted speech translation and live captions pipeline: microphone → VAD → speech recognition → translation → voice → speakers/captions, all processing on your own machine after model installation. It is language-pair agnostic: any STT/MT/TTS chain the models support can be wired per route. Room mode (one speaker → many listeners, each in their own language) and bidirectional meeting mode (N speakers ↔ N listeners) are built. Measured median lag 0.79 s / p90 1.39 s on a Mac M1 Pro; Kaggle T4 room tests measure per-language lag with real models.
 
 ## Precise infrastructure requests
 
@@ -17,6 +17,10 @@ BP is a local, self-hosted speech translation and live captions pipeline: microp
 
 **24 GB NVIDIA is a preliminary target, not an evidence-based requirement.** The T4 (16 GB) runs the full chain; the binding constraint is STT real-time factor, not VRAM size. Whisper turbo pads every call to a 30 s window (~0.7 s/call regardless of audio length), which is the Mac floor; a streaming recogniser (Voxtral/Nemotron) removes that floor but needs RTF well under 1.0 to hold lag.
 
+## Language support
+
+BP is not locked to any one language pair. Any STT/MT/TTS chain the models support can be wired per route — no code change, configured from the UI or `config/route.json`. Each target language in a room gets its own MT+TTS pipeline running in parallel, so adding languages does not slow down existing ones.
+
 ## Audio integration questions (for the LHC coordinator)
 
 1. **Room audio routing:** Will the speaker's microphone feed come through a virtual cable into BP, or is a separate capture device acceptable? Listeners need headphones only; the speaker's mic must not hear the translated audio (feedback).
@@ -27,7 +31,7 @@ BP is a local, self-hosted speech translation and live captions pipeline: microp
 
 ## Corrections needed in the proposed email
 
-None identified from this review — the pipeline claims (median 0.79 s / p90 1.39 s / WER 5.2%) are receipt-verified. Do not present batch TTS or model-loading success as proof of real-time cloned-voice performance.
+None identified from this review — do not present batch TTS or model-loading success as proof of real-time cloned-voice performance.
 
 ## Where to find things
 

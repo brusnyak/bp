@@ -11,7 +11,7 @@ import jwt
 from fastapi import HTTPException
 
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRE_HOURS = 2
+JWT_EXPIRE_HOURS = 720   # 30 days: guest sessions are anonymous, local-first, no accounts; a 2-hour expiry broke Kaggle T4 runs mid-queue
 JWT_SECRET_FILE = Path(__file__).resolve().parents[2] / ".jwt_secret"
 
 
