@@ -93,10 +93,11 @@ libs = [str(p) for sp in site.getsitepackages() for p in Path(sp).glob('nvidia/*
 R['env']['gpu'] = sh('nvidia-smi --query-gpu=name --format=csv,noheader')[1].strip()
 
 # --- assets a setup.py run would fetch: Piper voices + translation models (on py3.12 env) ---
-base_env = {**os.environ, 'PYTHONPATH': str(BP), 'PYTHONUTF8': '1', 'LD_LIBRARY_PATH': ':'.join(libs + [os.environ.get('LD_LIBRARY_PATH', '')])}
-for v in ('en_US-john-medium', 'de_DE-thorsten-medium', 'sk_SK-lili-medium', 'fr_FR-siwis-medium'):
+base_env = {**os.environ, 'PYTHONPATH': str(BP), 'PYTHONUTF8': '1', 'COQUI_TOS_AGREED': '1',
+            'LD_LIBRARY_PATH': ':'.join(libs + [os.environ.get('LD_LIBRARY_PATH', '')])}
+for v in ('en_US-john-medium', 'cs_CZ-jirka-medium', 'de_DE-thorsten-medium', 'sk_SK-lili-medium', 'fr_FR-siwis-medium'):
     rc, o = sh(f'{PYTHON312} backend/tts/download_piper_models.py {v}', cwd=BP, env=base_env); log('voice', v=v, rc=rc)
-for pair in ('en-de', 'en-sk', 'en-fr'):
+for pair in ('en-de', 'en-cs', 'en-sk', 'en-fr'):
     rc, o = sh(f"{PYTHON312} -c \"import sys; sys.setrecursionlimit(2000); import backend.mt.convert_opus_mt_to_ct2 as c; c.convert_model('Helsinki-NLP/opus-mt-{pair}', 'ct2_models/Helsinki-NLP--opus-mt-{pair}', quantization='int8')\"", cwd=BP, env=base_env)
     log('mt_convert', pair=pair, rc=rc, tail=o[-200:] if rc else '')
 
@@ -135,11 +136,13 @@ def prefix_wer(hyp_text):
 
 PORT = 8013
 PLAN = [('baseline', None, {}), ('room3', 'de,sk,fr', {}), ('room3_mtgpu', 'de,sk,fr', {'BP_MT_DEVICE': 'cuda'}), ('room12', 'de,de,de,de,sk,sk,sk,sk,fr,fr,fr,fr', {})]
-def run(name, langs, extra_env):
+def run(name, src, tgt, langs, extra_env, speaker_wav_path=None, audio_path=None):
     slog = OUT / f'server_{name}.log'; out_json = OUT / f'replay_{name}.json'; lj = OUT / f'listeners_{name}.json'; room = f'kagroom{name}'
     env = {**base_env, 'BP_NO_SSL': '1', 'BP_PORT': str(PORT), 'BP_ENABLE_RATE_LIMIT': '0', 'BP_DEVICE': 'cuda', 'BP_COMPUTE_TYPE': 'float16', 'BP_STT_MODEL': 'large-v3-turbo',
            'BP_MT_DEVICE': 'cpu', 'BP_PROSODY': '1', 'BP_SILENCE_RMS': '0', 'BP_INCREMENTAL': '1', 'BP_INCR_STEP_S': '1.0', 'JWT_SECRET': secrets.token_urlsafe(32),
            'BP_LOG_PATH': str(OUT / f'applog_{name}.log'), **extra_env}
+    if speaker_wav_path:
+        env['BP_SPEAKER_WAV'] = speaker_wav_path
     srvp = subprocess.Popen([PYTHON312, 'app.py'], cwd=BP, env=env, stdout=open(slog, 'w'), stderr=subprocess.STDOUT)
     try:
         for _ in range(150):
@@ -162,7 +165,8 @@ def run(name, langs, extra_env):
             lis = subprocess.Popen([PYTHON312, 'scripts/live/room_listeners.py', '--base', f'http://127.0.0.1:{PORT}', '--room', room, '--langs', langs, '--seconds', '170', '--out', str(lj)],
                                    cwd=BP, env=env, stdout=open(OUT / f'listeners_{name}.out', 'w'), stderr=subprocess.STDOUT)
             time.sleep(8)
-        cmd = [PYTHON312, 'scripts/live/paced_replay.py', str(audio), '--base', f'http://127.0.0.1:{PORT}', '--src', 'en', '--tgt', 'de', '--tts', 'piper', '--seconds', '60', '--out', str(out_json), '--token', tok]
+        src_audio = audio_path if audio_path else str(audio)
+        cmd = [PYTHON312, 'scripts/live/paced_replay.py', src_audio, '--base', f'http://127.0.0.1:{PORT}', '--src', src, '--tgt', tgt, '--tts', 'piper', '--seconds', '60', '--out', str(out_json), '--token', tok]
         if langs: cmd += ['--room', room]
         t = time.time(); p = subprocess.run(cmd, cwd=BP, env=env, capture_output=True, text=True, timeout=1500)
         if not out_json.exists(): raise RuntimeError('replay wrote no result: ' + (p.stdout + p.stderr)[-500:])
@@ -193,13 +197,25 @@ def run(name, langs, extra_env):
         except Exception: srvp.kill()
         time.sleep(3)
 
-# --- Phase 4: cold vs warm XTTS room runs ---
+# --- Phase 4: cold vs warm XTTS room runs, bidirectional en <-> cs with voice clone ---
+# XTTS v2 supports Czech (cs); coqui-tts license is auto-agreed via COQUI_TOS_AGREED=1 (set in base_env above).
+# speaker_wav (en_script_reading slice, ~8s, 16kHz mono) is the voice reference for cloning.
+# Czech source audio is generated on Kaggle with the cs_CZ-jirka-medium Piper voice so the cs->en direction has real Czech speech.
+# make_test_audio.py writes to BP/processed/testaudio/<lang>_<scenario>.wav (no --out flag).
+rc, o = sh(f'{PYTHON312} scripts/live/make_test_audio.py --langs cs --scenarios paced', cwd=BP, env=base_env, t=600)
+log('cs_audio_gen', rc=rc, tail=o[-300:] if rc else 'ok')
+cs_audio = str(BP / 'processed' / 'testaudio' / 'cs_paced.wav') if not rc else str(audio)
+
 cold_env = {'BP_STT_ENGINE': 'nemotron_streaming', 'BP_NEMOTRON_HOST': NEMOTRON_HOST, 'BP_NEMOTRON_PORT': str(NEMOTRON_PORT),
             'BP_MT_DEVICE': 'cuda', 'BP_TTS_ENGINE': 'xtts', 'BP_SPEAKER_WAV': speaker_wav, 'BP_ROOM_TTS_PER_LANG': '1'}
 warm_env = {**cold_env, 'BP_ROOM_WARM': '1'}
-run('room3_cold', 'de,sk,fr', cold_env)
+run('room3_cold_en_cs', 'en', 'cs', 'cs', cold_env, speaker_wav_path=speaker_wav)
 time.sleep(5)
-run('room3_warm', 'de,sk,fr', warm_env)
+run('room3_warm_en_cs', 'en', 'cs', 'cs', warm_env, speaker_wav_path=speaker_wav)
+time.sleep(5)
+run('room3_cold_cs_en', 'cs', 'en', 'en', cold_env, speaker_wav_path=speaker_wav, audio_path=cs_audio)
+time.sleep(5)
+run('room3_warm_cs_en', 'cs', 'en', 'en', warm_env, speaker_wav_path=speaker_wav, audio_path=cs_audio)
 
 R['env']['cpus'] = os.cpu_count()
 srv.terminate()
