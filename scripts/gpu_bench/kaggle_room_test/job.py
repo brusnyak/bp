@@ -40,13 +40,44 @@ for rel, b64 in EMBEDDED.items():
     log('copied_embedded', file=rel, bytes=dst.stat().st_size)
 
 
-# speaker reference WAV for XTTS cloning (6-10 s). Fall back to a slice of the reading if absent.
-speaker_wav = next((Path('/kaggle/input').rglob('speaker_ref.wav')), None)
-if speaker_wav is None:
-    speaker_wav = OUT / 'speaker_ref_slice.wav'
-    rc, o = sh(f"ffmpeg -y -v error -ss 0 -t 8 -i {audio} -ac 1 -ar 16000 {speaker_wav}"); log('speaker_slice', rc=rc, tail=o[-200:])
-speaker_wav = str(speaker_wav)
-R['env']['speaker_wav'] = speaker_wav
+# --- speaker references for XTTS voice cloning (per language) ---
+# XTTS v2 supports Czech (cs); coqui-tts license auto-agreed via COQUI_TOS_AGREED=1 (set in base_env).
+# Voice cloning uses a 6-30s reference; we trim to a clean 22s segment.
+# Per direction we use your matching voice so the clone sounds like you:
+#   en->cs : your English voice speaking Czech  (en_voice_ref.wav)
+#   cs->en : your Slovak/Czech voice speaking English  (cs_voice_ref.wav)
+# Look for your m4a refs in the Kaggle input datasets, convert to 16kHz mono WAV.
+def find_voice_ref(patterns):
+    for pat in patterns:
+        matches = list(Path('/kaggle/input').rglob(pat))
+        if matches:
+            return matches[0]
+    return None
+
+en_ref_m4a = find_voice_ref(['*speaking*En*.m4a', '*En from the script*.m4a', '*english*.m4a'])
+cs_ref_m4a = find_voice_ref(['*speaking*sk*.m4a', '*sk from the script*.m4a', '*slovak*.m4a', '*Staromestsk*.m4a'])
+
+def convert_ref(m4a_path, out_name):
+    if m4a_path is None:
+        return None
+    wav_path = OUT / out_name
+    rc, o = sh(f"ffmpeg -y -v error -ss 6 -t 22 -i {m4a_path} -ac 1 -ar 16000 {wav_path}")
+    log('convert_voice_ref', src=str(m4a_path), out=out_name, rc=rc, tail=o[-200:])
+    return str(wav_path) if rc == 0 else None
+
+en_voice_ref = convert_ref(en_ref_m4a, 'en_voice_ref.wav')
+cs_voice_ref = convert_ref(cs_ref_m4a, 'cs_voice_ref.wav')
+
+# Fall back to a slice of the reading if no voice ref found (not a real clone).
+fallback_wav = OUT / 'speaker_ref_slice.wav'
+if en_voice_ref is None or cs_voice_ref is None:
+    rc, o = sh(f"ffmpeg -y -v error -ss 0 -t 8 -i {audio} -ac 1 -ar 16000 {fallback_wav}"); log('speaker_slice', rc=rc, tail=o[-200:])
+    fallback_wav = str(fallback_wav)
+if en_voice_ref is None: en_voice_ref = fallback_wav
+if cs_voice_ref is None: cs_voice_ref = fallback_wav
+
+R['env']['en_voice_ref'] = en_voice_ref
+R['env']['cs_voice_ref'] = cs_voice_ref
 
 # --- downgrade Python to 3.12 via miniforge (SGLang-Omni requires 3.12; Kaggle ships 3.13, no conda on PATH) ---
 MINIFORGE = '/opt/miniforge3'; CONDA_ENV = f'{MINIFORGE}/envs/bp312'; PYTHON312 = f'{CONDA_ENV}/bin/python'
@@ -197,25 +228,28 @@ def run(name, src, tgt, langs, extra_env, speaker_wav_path=None, audio_path=None
         except Exception: srvp.kill()
         time.sleep(3)
 
-# --- Phase 4: cold vs warm XTTS room runs, bidirectional en <-> cs with voice clone ---
-# XTTS v2 supports Czech (cs); coqui-tts license is auto-agreed via COQUI_TOS_AGREED=1 (set in base_env above).
-# speaker_wav (en_script_reading slice, ~8s, 16kHz mono) is the voice reference for cloning.
-# Czech source audio is generated on Kaggle with the cs_CZ-jirka-medium Piper voice so the cs->en direction has real Czech speech.
+# --- Phase 4: cold vs warm XTTS room runs, bidirectional en <-> cs with REAL voice clone ---
+# XTTS v2 supports Czech (cs); coqui-tts license auto-agreed via COQUI_TOS_AGREED=1 (set in base_env).
+# Per-direction cloning uses YOUR voice so the clone sounds like you:
+#   en->cs : en_voice_ref.wav  (your English voice, speaking Czech)
+#   cs->en : cs_voice_ref.wav  (your Slovak/Czech voice, speaking English)
+# Czech source audio is generated on Kaggle with the cs_CZ-jirka-medium Piper voice
+# so the cs->en direction has real Czech speech (no Czech asset exists in the inputs).
 # make_test_audio.py writes to BP/processed/testaudio/<lang>_<scenario>.wav (no --out flag).
 rc, o = sh(f'{PYTHON312} scripts/live/make_test_audio.py --langs cs --scenarios paced', cwd=BP, env=base_env, t=600)
 log('cs_audio_gen', rc=rc, tail=o[-300:] if rc else 'ok')
 cs_audio = str(BP / 'processed' / 'testaudio' / 'cs_paced.wav') if not rc else str(audio)
 
 cold_env = {'BP_STT_ENGINE': 'nemotron_streaming', 'BP_NEMOTRON_HOST': NEMOTRON_HOST, 'BP_NEMOTRON_PORT': str(NEMOTRON_PORT),
-            'BP_MT_DEVICE': 'cuda', 'BP_TTS_ENGINE': 'xtts', 'BP_SPEAKER_WAV': speaker_wav, 'BP_ROOM_TTS_PER_LANG': '1'}
+            'BP_MT_DEVICE': 'cuda', 'BP_TTS_ENGINE': 'xtts', 'BP_ROOM_TTS_PER_LANG': '1'}
 warm_env = {**cold_env, 'BP_ROOM_WARM': '1'}
-run('room3_cold_en_cs', 'en', 'cs', 'cs', cold_env, speaker_wav_path=speaker_wav)
+run('room3_cold_en_cs', 'en', 'cs', 'cs', cold_env, speaker_wav_path=en_voice_ref)
 time.sleep(5)
-run('room3_warm_en_cs', 'en', 'cs', 'cs', warm_env, speaker_wav_path=speaker_wav)
+run('room3_warm_en_cs', 'en', 'cs', 'cs', warm_env, speaker_wav_path=en_voice_ref)
 time.sleep(5)
-run('room3_cold_cs_en', 'cs', 'en', 'en', cold_env, speaker_wav_path=speaker_wav, audio_path=cs_audio)
+run('room3_cold_cs_en', 'cs', 'en', 'en', cold_env, speaker_wav_path=cs_voice_ref, audio_path=cs_audio)
 time.sleep(5)
-run('room3_warm_cs_en', 'cs', 'en', 'en', warm_env, speaker_wav_path=speaker_wav, audio_path=cs_audio)
+run('room3_warm_cs_en', 'cs', 'en', 'en', warm_env, speaker_wav_path=cs_voice_ref, audio_path=cs_audio)
 
 R['env']['cpus'] = os.cpu_count()
 srv.terminate()
