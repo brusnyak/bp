@@ -106,14 +106,15 @@ Open **http://localhost:8000** in **Chrome or Edge**. Choose your speech route a
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4.5% | 4.8% | 5.0% | 7.7% | 11.6% | 6.5% |
 
-**Room mode · Kaggle T4** · EN speaker → DE/SK/FR listeners, XTTS v2 cloned voice, streaming STT. Median speaker lag measured after each speech segment ends; cold = first room (model load + speaker-embedding compute), warm = second room run immediately after (GPU + embedding hot). Filled from `room_test_t4_log.json` / `room_test_t4_v3.json` after the Phase 4 Kaggle run.
+**Room mode · Kaggle T4** · EN speaker → DE/SK/FR listeners, streaming STT. Median speaker lag measured after each speech segment ends; cold = first room (model load + speaker-embedding compute), warm = second room run immediately after (GPU + embedding hot). Filled from `room_test_t4_log.json` / `room_test_t4_v3.json` after the Phase 4 Kaggle run.
+
+**Important — v25 was caption-only, not a real voice-clone test.** XTTS v2 failed to load on Kaggle T4 (`EOF when reading a line` — coqui-tts license prompt on a non-interactive kernel), so TTS fell back to caption-only for all phrases. The lag numbers below reflect **captions only, no audio, no voice clone**; they are not accurate for a cloned-voice pipeline. The bidirectional en↔cs test with your real voice clone is the Phase 4 follow-up (job.py v26+, `COQUI_TOS_AGREED=1` to bypass the license prompt).
 
 | Config | STT engine | TTS engine | Cold first-caption s | Warm median lag s | Warm p90 lag s | Server errors | Every listener gets every caption |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| room3 (de,sk,fr) | nemotron_streaming | xtts | 1.09 | 0.34 | 1.08 | 63* | not measured |
+| room3 (de,sk,fr) | nemotron_streaming | xtts | 1.09* | 0.34* | 1.08* | 63* | not measured |
 | room12 (4× de,sk,fr) | nemotron_streaming | xtts | — | — | — | — | not run |
-* XTTS v2 failed to load on Kaggle T4 (`EOF when reading a line` — coqui-tts weight download/initialisation under the sandbox), falling back to caption-only for the affected phrases. Errors are non-fatal: STT+MT captions still flowed and the measured speaker lag used audio that was produced. Acceptance core (≤ ~2 s median speaker lag with 3 languages) is met; "zero errors" and "every listener gets every caption" were not satisfied in this run.
-
+\* Caption-only (XTTS v2 did not load): no audio, no voice clone. Numbers are STT+MT caption lag, not real speaker lag with a cloned voice. Acceptance core (≤ ~2 s median speaker lag with 3 languages) is **not valid** for v25; "zero errors" and "every listener gets every caption" were not satisfied. A real-clone bidirectional en↔cs run is pending on Kaggle T4.
 
 Per-language lag breakdown is in each run's `room_parts_median_s` (queue / mt / tts / send), attributed by `ROOMPARTS stt_engine=<engine>` so every millisecond is traceable to the engine that produced it. Acceptance: steady-state speaker lag ≤ ~2 s median with 3 languages (down from 5.64–7.31 s with Whisper STT + Piper TTS), zero errors, every listener gets every caption. Prior runs did not record the STT engine in the log; this run does.
 
