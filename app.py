@@ -41,19 +41,12 @@ from backend.main import initialize_all_models, handle_audio_stream, get_initial
 import backend.main as backend_main # Import backend.main as an alias
 from backend.utils.auth import GuestSession, session_from_token
 from fastapi import UploadFile, File, Depends, Query # Import Depends, Query
-from backend.hardware_scan import autoconfigure, get_config, AutoConfig # type: ignore
-from backend.session_manager import ( # type: ignore
-    get_or_create_room, remove_room, list_rooms, get_auto_config,
-    MeetingRoom, SpeakerIdentity, ListenerIdentity, TranslationResult,
-)
-from backend.streaming.pipeline import ContinuousStreamingPipeline # type: ignore
 from backend.stt.faster_whisper_stt import FasterWhisperSTT # type: ignore
 from backend.stt.incremental import Agreement, Fragmenter # type: ignore
 
 from backend.mt.ctranslate2_mt import CTranslate2MT # type: ignore
 from backend.tts.base import TTS_ENGINES # type: ignore
 from backend.registry import target_tts_engine, select # type: ignore
-import backend.session_manager as _session_manager
 
 class _AudioOnlyStatic(StaticFiles):
     """Serve voice clips but never speaker_voices.json (it lists private local filenames)."""
@@ -272,37 +265,22 @@ def create_app() -> FastAPI:
         return result
 
 
-    # ------------------------------------------------------------------ hardware
-    @_app.get("/api/hardware", summary="Detected hardware + auto-selected pipeline config")
-    async def hardware_config():
-        cfg = await get_auto_config()
-        return {
-            "hardware": {
-                "os": cfg.hardware.os,
-                "arch": cfg.hardware.arch,
-                "cpu_cores": cfg.hardware.cpu_cores,
-                "ram_gb": cfg.hardware.ram_gb,
-                "gpu": cfg.hardware.gpu,
-                "gpu_name": cfg.hardware.gpu_name,
-                "vram_gb": cfg.hardware.vram_gb,
-            },
-            "stt": {"device": cfg.stt.device, "compute_type": cfg.stt.compute_type,
-                    "model_size": cfg.stt.model_size, "engine": cfg.stt.engine,
-                    "notes": cfg.stt.notes},
-            "mt": {"device": cfg.mt.device, "compute_type": cfg.mt.compute_type,
-                   "model_size": cfg.mt.model_size, "engine": cfg.mt.engine,
-                   "notes": cfg.mt.notes},
-            "tts": {"device": cfg.tts.device, "compute_type": cfg.tts.compute_type,
-                    "model_size": cfg.tts.model_size, "engine": cfg.tts.engine,
-                    "notes": cfg.tts.notes},
-            "vad": {"device": cfg.vad.device, "engine": cfg.vad.engine,
-                    "notes": cfg.vad.notes},
-            "streaming": cfg.streaming,
-            "max_concurrent_sessions": cfg.max_concurrent_sessions,
-            "notes": cfg.notes,
-        }
+    # ----------------------------------------------------------------------- unified rooms + audience mode
+    @_app.get("/api/rooms", summary="List active unified rooms")
+    async def room_list():
+        from backend.room import _ROOMS
+        out = []
+        for rid, room in list(_ROOMS.items()):
+            ws_bucket = _room_ws_state.get(rid, {})
+            out.append({
+                "room_id": rid,
+                "src_lang": room.src_lang,
+                "speakers": len(room.speakers) + len(ws_bucket.get("speakers", {})),
+                "listeners": len(room.listeners) + len(ws_bucket.get("listeners", {})),
+                "phrases_published": room.published,
+            })
+        return {"rooms": out}
 
-    # ----------------------------------------------------------------------- room mode
     @_app.post("/api/room", summary="Create a room (speaker side); listeners join /ws/listen?room=ID&lang=xx")
     async def room_create(request: Request, current_session: GuestSession = Depends(backend_main.get_current_session)):
         from backend.room import get_room, new_room_id, listen_url, lan_address
@@ -329,26 +307,88 @@ def create_app() -> FastAPI:
         langs: dict = {}
         for l in room.listeners.values():
             langs[l.lang] = langs.get(l.lang, 0) + 1
-        return {"room_id": room_id, "listeners": len(room.listeners), "languages": langs, "phrases_published": room.published}
+        ws_bucket = _room_ws_state.get(room_id, {})
+        for l in ws_bucket.get("listeners", {}).values():
+            langs[l.target_lang] = langs.get(l.target_lang, 0) + 1
+        total_listeners = len(room.listeners) + len(ws_bucket.get("listeners", {}))
+        return {"room_id": room_id, "listeners": total_listeners, "languages": langs, "phrases_published": room.published}
 
     @_app.websocket("/ws/listen")
     async def listen_websocket(websocket: WebSocket):
-        """Room listener: ?room=ID&lang=de&token=TOKEN. Receives JSON {type: room_caption, lang, seq, source, translated} and binary WAV chunks.
-        Client may send {"type": "set_lang", "lang": "fr"}."""
+        """Unified presentation/audience socket:
+        - Listener (default): ?room=ID&lang=de&token=TOKEN -> receives JSON room_caption + binary WAV chunks.
+        - Presenter: ?role=speaker&room=ID&lang=en&name=...&token=TOKEN -> streams float32 PCM chunks and publishes to room."""
         user = authenticated_session(websocket.query_params.get("token"))
         await websocket.accept()
         if user is None:
             await websocket.close(code=4003, reason="Authentication required"); return
-        from backend.room import get_room
+        from backend.room import get_room, pair_unavailable
+        from backend.providers import get_provider, load_gateway_config
         room_id = (websocket.query_params.get("room") or "")[:64]
+        role = (websocket.query_params.get("role") or "listener")[:16]
         lang = (websocket.query_params.get("lang") or "en")[:8]
+        name = (websocket.query_params.get("name") or "Presenter")[:64]
         if not room_id:
             await websocket.send_json({"type": "error", "message": "room is required"}); await websocket.close(); return
         room = get_room(room_id, create=False)     # listeners never create rooms (an id guess must not open one)
         if room is None:
             await websocket.send_json({"type": "error", "message": "no such room (the speaker has not started it, or it has ended)"}); await websocket.close(); return
-        from backend.room import pair_unavailable
-        why = pair_unavailable(room.src_lang, lang) if room.src_lang else None
+
+        if role == "speaker":
+            if room.owner is not None and room.owner != user.id:
+                await websocket.send_json({"type": "error", "message": "Room is unavailable to this session"}); await websocket.close(); return
+            spk = room.add_speaker(websocket, name, lang)
+            speaker_ctx = _SpeakerCtx(spk.id, spk.name, spk.source_lang, websocket)
+            await websocket.send_json({
+                "type": "joined", "room_id": room_id, "lang": spk.source_lang,
+                "role": "speaker", "session_id": spk.id, "listeners": len(room.listeners),
+            })
+            try:
+                while True:
+                    msg = await websocket.receive()
+                    if msg["type"] == "websocket.disconnect":
+                        break
+                    if "bytes" in msg and msg["bytes"] is not None:
+                        raw = np.frombuffer(msg["bytes"], dtype=np.float32)
+                        speaker_ctx._buf.append(raw)
+                        speaker_ctx._buf_samples += len(raw)
+                        if speaker_ctx.inc is None:
+                            stt = await _room_stt(speaker_ctx.source_lang)
+                            speaker_ctx.inc = _RoomInc(speaker_ctx.source_lang, stt)
+                        text_out = await _room_incremental_collect(speaker_ctx)
+                        if text_out:
+                            room.src_lang = speaker_ctx.source_lang
+                            room.publish(text_out, speaker_ctx.source_lang, onset=time.perf_counter(), stt_engine=type(speaker_ctx.inc.stt).__name__)
+                            await websocket.send_json({
+                                "type": "room_caption",
+                                "speaker": speaker_ctx.name,
+                                "source": text_out,
+                                "translated": text_out,
+                                "lang": speaker_ctx.source_lang,
+                                "listeners": len(room.listeners),
+                            })
+                    elif msg.get("text"):
+                        try:
+                            data = json.loads(msg["text"])
+                            if data.get("type") == "join":
+                                speaker_ctx.name = str(data.get("name") or speaker_ctx.name)[:64]
+                                speaker_ctx.source_lang = str(data.get("source_lang") or speaker_ctx.source_lang)[:8]
+                                spk.name = speaker_ctx.name
+                                spk.source_lang = speaker_ctx.source_lang
+                                room.src_lang = speaker_ctx.source_lang
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+            finally:
+                room.remove_speaker(spk.id)
+            return
+
+        gw = load_gateway_config()
+        mt_prov_id = (gw.get("provider") or {}).get("mt_provider") or (gw.get("engines") or {}).get("mt_engine")
+        mt_prov = get_provider(mt_prov_id) if mt_prov_id else None
+        remote_mt_ready = bool(mt_prov and mt_prov.get("kind") != "local" and mt_prov.get("configured"))
+        why = None if remote_mt_ready else (pair_unavailable(room.src_lang, lang) if room.src_lang else None)
         if why:   # tell the listener now, instead of a room that stays silent for them
             await websocket.send_json({"type": "error", "message": why}); await websocket.close(); return
         try:
@@ -375,160 +415,6 @@ def create_app() -> FastAPI:
             pass
         finally:
             room.remove_listener(listener.id)
-
-    # ------------------------------------------------------- meeting room mgmt
-    @_app.post("/api/meeting/create", summary="Create a meeting room")
-    async def meeting_create(room_id: Optional[str] = Query(None),
-                             current_session: GuestSession = Depends(backend_main.get_current_session)):
-        rid = room_id or f"room-{uuid.uuid4().hex[:8]}"
-        room = await get_or_create_room(rid)
-        return {"room_id": rid, "max_speakers": room.config.max_concurrent_sessions,
-                "config": {
-                    "stt": room.config.stt.model_size + "/" + room.config.stt.device,
-                    "tts": room.config.tts.engine,
-                }}
-
-    @_app.get("/api/meeting/list", summary="List active meeting rooms")
-    async def meeting_list():
-        return {"rooms": await list_rooms()}
-
-    @_app.delete("/api/meeting/{room_id}", summary="Close a meeting room")
-    async def meeting_close(room_id: str,
-                            current_session: GuestSession = Depends(backend_main.get_current_session)):
-        await remove_room(room_id)
-        return {"status": "closed", "room_id": room_id}
-
-    # ---------------------------------------------------------- meeting websocket
-    @_app.websocket("/ws/meeting")
-    async def meeting_websocket_endpoint(websocket: WebSocket):
-        """
-        Multi-speaker meeting WebSocket.
-
-        Client messages (JSON):
-          {"type":"join","role":"speaker|listener","name":"...",
-           "source_lang":"en","target_lang":"sk","voice":"en_US-personal-v2"}
-          {"type":"audio","data": <base64 float32 PCM16k mono>}   (speaker only)
-          {"type":"start"}                                         (speaker only)
-          {"type":"stop"}                                          (speaker only)
-          {"type":"leave"}
-
-        Server messages (JSON):
-          {"type":"joined","room_id":"...","session_id":"...","role":"speaker"}
-          {"type":"translation_result", ...}   (listener: translated text + audio bytes)
-          {"type":"transcription_result", ...} (listener: source text)
-          {"type":"error","message":"..."}
-        """
-        token = websocket.query_params.get("token")
-        user = authenticated_session(token)
-        if user is None:
-            await websocket.accept()
-            await websocket.close(code=4003, reason="Authentication required")
-            return
-
-        await websocket.accept()
-        room: Optional[MeetingRoom] = None
-        session_id = f"{user.id}-{uuid.uuid4().hex[:8]}"
-        role: Optional[str] = None
-        pipeline: Optional[ContinuousStreamingPipeline] = None
-
-        try:
-            while True:
-                message = await websocket.receive()
-                if message["type"] == "websocket.disconnect":
-                    break
-                if message["type"] != "websocket.receive":
-                    continue
-                if "text" not in message:
-                    continue
-                import json as _json
-                data = _json.loads(message["text"])
-                mtype = data.get("type")
-
-                if mtype == "join":
-                    role = data.get("role")
-                    name = data.get("name", "Speaker")
-                    if role == "speaker":
-                        source_lang = data.get("source_lang", "en")
-                        voice = data.get("voice")
-                        tts_engine = data.get("tts_engine", "piper")
-                        room = await get_or_create_room(data.get("room_id", "default"))
-                        await room.add_speaker(session_id, name, source_lang, voice, tts_engine)
-                        pipeline = ContinuousStreamingPipeline(
-                            speaker_id=session_id,
-                            source_lang=source_lang,
-                            target_lang=data.get("target_lang", "sk"),
-                            voice=voice or "",
-                            tts_engine=tts_engine,
-                            config=room.config,
-                        )
-                        await pipeline.initialize()
-                        await websocket.send_json({
-                            "type": "joined", "room_id": room.room_id, "session_id": session_id,
-                            "role": "speaker",
-                        })
-                    elif role == "listener":
-                        target_lang = data.get("target_lang", "sk")
-                        output_device = data.get("output_device")
-                        playback_rate = float(data.get("playback_rate", 1.0))
-                        room = await get_or_create_room(data.get("room_id", "default"))
-                        await room.add_listener(session_id, name, target_lang, output_device, playback_rate)
-                        await websocket.send_json({
-                            "type": "joined", "room_id": room.room_id, "session_id": session_id,
-                            "role": "listener",
-                        })
-                    else:
-                        await websocket.send_json({"type": "error", "message": "role must be 'speaker' or 'listener'"})
-
-                elif mtype == "start":
-                    if role != "speaker" or not room:
-                        continue
-                    session = room.speakers.get(session_id)
-                    if session:
-                        await session.start(websocket_send=None)
-
-                elif mtype == "stop":
-                    if role != "speaker" or not room:
-                        continue
-                    session = room.speakers.get(session_id)
-                    if session:
-                        await session.stop()
-
-                elif mtype == "audio":
-                    if role != "speaker" or not room or not pipeline:
-                        continue
-                    import base64 as _b64
-                    raw = _b64.b64decode(data["data"])
-                    audio_np = np.frombuffer(raw, dtype=np.float32)
-                    result = await pipeline.process_audio_chunk(audio_np, AUDIO_SAMPLE_RATE)
-                    if result:
-                        # Broadcast to listeners matching target_lang
-                        await room.broadcast_result(result)
-                        await websocket.send_json({
-                            "type": "translation_result",
-                            "speaker_id": result.speaker_id,
-                            "source_text": result.source_text,
-                            "translated_text": result.translated_text,
-                            "target_lang": result.target_lang,
-                            "sequence": result.sequence,
-                            "stt_ms": result.stt_ms, "mt_ms": result.mt_ms, "tts_ms": result.tts_ms,
-                        })
-                        # Send audio as binary message
-                        await websocket.send_bytes(result.audio)
-
-                elif mtype == "leave":
-                    break
-
-        except WebSocketDisconnect:
-            pass
-        except Exception:
-            logging.exception("Meeting WebSocket session failed")
-        finally:
-            if role == "speaker" and room:
-                await room.remove_speaker(session_id)
-            elif role == "listener" and room:
-                await room.remove_listener(session_id)
-            if pipeline:
-                await pipeline.close()
     @_app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
         # Browser sockets must originate from this host; native clients omit Origin.
@@ -574,19 +460,13 @@ def create_app() -> FastAPI:
             backend_main._session_locks.pop(client_info, None)
 
     # ---------------------------------------------------------- room mode (N speakers <-> N listeners)
-    # Unified room registry shared with /ws/listen (backend.room._ROOMS): a speaker on
-    # /ws/room publishes into the same Room objects listeners join on /ws/listen, so
-    # speaker audio reaches every listener regardless of which WS path each side used.
-    # STT runs once per speaker; MT+TTS runs per listener language in parallel, each
-    # source->target pair on its own executor so languages never contend and adding a
-    # language never slows existing ones. Incremental (Agreement + Fragmenter) STT starts
-    # translation mid-sentence instead of waiting for the sentence to end. Language-pair
-    # agnostic: nothing is hard-coded to EN->SK or any other pair. No accounts; guest
-    # tokens only.
-    _room_state: dict[str, dict] = {}   # room_id -> {"speakers": {sid: _SpeakerCtx}, "listeners": {sid: _ListenerCtx}}
+    # Unified room registry backed by backend.room._ROOMS: speakers on /ws/room also
+    # publish into the shared Room for any /ws/listen listeners in the same room.
+    _room_ws_state: dict[str, dict] = {}
     def _room(room_id: str):
-        """Single source of truth for /ws/room (speaker + listener ctxs)."""
-        return _room_state.setdefault(room_id, {"speakers": {}, "listeners": {}})
+        from backend.room import get_room
+        get_room(room_id, create=True)
+        return _room_ws_state.setdefault(room_id, {"speakers": {}, "listeners": {}})
 
     class _SpeakerCtx:
         __slots__ = ("session_id", "name", "source_lang", "ws", "_buf", "_buf_samples",
@@ -602,34 +482,58 @@ def create_app() -> FastAPI:
             self.session_id = session_id; self.name = name; self.target_lang = target_lang
             self.ws = ws; self.mt = None; self.tts = None
 
-    _mt_cache: dict[tuple[str, str], CTranslate2MT] = {}
+    _mt_cache: dict[tuple[str, str], object] = {}
     _tts_cache: dict[str, object] = {}
-    _stt_cache: dict[str, FasterWhisperSTT] = {}
+    _stt_cache: dict[str, object] = {}
     _room_executors: dict[tuple[str, str], ThreadPoolExecutor] = {}
 
     def _room_executor(source_lang: str, target_lang: str) -> ThreadPoolExecutor:
-        """Dedicated executor per language pair so MT+TTS for different languages never
-        contend on the shared default thread pool. Adding a language never slows down an
-        existing one; per-language lag stays flat."""
+        """Dedicated executor per language pair so MT+TTS for different languages never contend."""
         key = (source_lang, target_lang)
         ex = _room_executors.get(key)
         if ex is None:
             ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"room-{source_lang}-{target_lang}")
             _room_executors[key] = ex
-    async def _room_stt(source_lang: str) -> FasterWhisperSTT:
+        return ex
+
+    async def _room_stt(source_lang: str):
+        from backend.providers import get_provider, ProviderSTTAdapter, load_gateway_config
+        gw = load_gateway_config()
+        gw_prov = gw.get("provider") or {}
+        gw_eng = gw.get("engines") or {}
+        stt_eng = gw_prov.get("stt_provider") if gw_prov.get("stt_provider") not in (None, "", "local_modular") else gw_eng.get("stt_engine", "faster_whisper")
+        prov = get_provider(stt_eng)
+        if prov and prov.get("kind") != "local" and "stt" in (prov.get("stages") or []) and prov.get("configured"):
+            ckey = f"prov:{stt_eng}:{source_lang}"
+            if ckey not in _stt_cache:
+                _stt_cache[ckey] = ProviderSTTAdapter(provider_id=stt_eng)
+            return _stt_cache[ckey]
+        model_sz = gw_eng.get("sk_stt_model", "small-sk") if source_lang.startswith("sk") else gw_eng.get("stt_model", "base")
         if source_lang not in _stt_cache:
             _stt_cache[source_lang] = FasterWhisperSTT(
-                model_size="base", device="auto", compute_type="int8", beam_size=5,
+                model_size=model_sz, device="auto", compute_type=gw_eng.get("compute_type", "int8"), beam_size=5,
             )
         return _stt_cache[source_lang]
 
-    async def _room_mt(source_lang: str, target_lang: str) -> CTranslate2MT:
+    async def _room_mt(source_lang: str, target_lang: str):
+        from backend.providers import get_provider, ProviderMTAdapter, load_gateway_config
+        gw = load_gateway_config()
+        gw_prov = gw.get("provider") or {}
+        gw_eng = gw.get("engines") or {}
+        mt_eng = gw_prov.get("mt_provider") if gw_prov.get("mt_provider") not in (None, "", "local_modular") else gw_eng.get("mt_engine", "opus-mt")
+        prov = get_provider(mt_eng)
+        if prov and prov.get("kind") != "local" and "mt" in (prov.get("stages") or []) and prov.get("configured"):
+            pkey = (f"prov:{mt_eng}", source_lang + ":" + target_lang)
+            if pkey not in _mt_cache:
+                custom_ep = gw_prov.get("custom_endpoint") or None
+                base_url = custom_ep if mt_eng == gw_prov.get("active_provider") and custom_ep else None
+                _mt_cache[pkey] = ProviderMTAdapter(provider_id=mt_eng, base_url=base_url)
+            return _mt_cache[pkey]
         key = (source_lang, target_lang)
         if key not in _mt_cache:
             select("mt", "opus-mt", allow_noncommercial=False, allow_unknown=False)
             path = f"ct2_models/Helsinki-NLP--opus-mt-{source_lang}-{target_lang}"
-            import os as _os
-            if not _os.path.isfile(_os.path.join(path, "model.bin")):
+            if not os.path.isfile(os.path.join(path, "model.bin")):
                 raise RuntimeError(f"MT model not installed: {path}")
             _mt_cache[key] = CTranslate2MT(
                 model_path=path, device=os.environ.get("BP_MT_DEVICE", "cpu"),
@@ -637,20 +541,24 @@ def create_app() -> FastAPI:
         return _mt_cache[key]
 
     async def _room_tts(target_lang: str):
-        if target_lang not in _tts_cache:
-            select("tts", target_tts_engine("piper", target_lang),
-                   allow_noncommercial=False, allow_unknown=False)
-            _tts_cache[target_lang] = TTS_ENGINES[target_tts_engine("piper", target_lang)]()
-        return _tts_cache[target_lang]
-
-    def _room_audio_window(ctx: _SpeakerCtx, seconds: float = 2.0) -> np.ndarray:
-        if not ctx._buf:
-            return np.array([], dtype=np.float32)
-        total = np.concatenate(ctx._buf)
-        need = int(seconds * AUDIO_SAMPLE_RATE)
-        if len(total) > need:
-            return total[-need:]
-        return total
+        from backend.providers import get_provider, resolve_tts_for_provider, load_gateway_config
+        gw = load_gateway_config()
+        gw_prov = gw.get("provider") or {}
+        gw_eng = gw.get("engines") or {}
+        tts_eng = gw_prov.get("tts_provider") if gw_prov.get("tts_provider") not in (None, "", "local_modular") else gw_eng.get("tts_engine", "piper")
+        prov = get_provider(tts_eng)
+        if prov and prov.get("kind") != "local" and "tts" in (prov.get("stages") or []) and prov.get("configured"):
+            ckey = f"prov:{tts_eng}:{target_lang}"
+            if ckey not in _tts_cache:
+                custom_ep = gw_prov.get("custom_endpoint") or None
+                base_url = custom_ep if tts_eng == gw_prov.get("active_provider") and custom_ep else None
+                _tts_cache[ckey] = resolve_tts_for_provider(tts_eng, base_url=base_url)
+            return _tts_cache[ckey]
+        resolved = target_tts_engine(tts_eng if tts_eng in TTS_ENGINES else "piper", target_lang)
+        if resolved not in _tts_cache:
+            select("tts", resolved, allow_noncommercial=False, allow_unknown=False)
+            _tts_cache[resolved] = TTS_ENGINES[resolved]()
+        return _tts_cache[resolved]
 
     def _room_new_text(full: str, synced: str) -> str:
         if not synced:
@@ -662,19 +570,26 @@ def create_app() -> FastAPI:
             m += 1
         return full[m:].strip()
 
-    async def _room_deliver(room, speaker: _SpeakerCtx, source_text: str, now: float):
-        """One agreed fragment: broadcast transcription, then MT+TTS per listener language in parallel."""
+    async def _room_deliver(room_id: str, room, speaker: _SpeakerCtx, source_text: str, now: float):
+        """One agreed fragment: broadcast transcription + per-language MT+TTS and publish to unified /ws/listen listeners."""
+        from backend.room import get_room
+        shared_room = get_room(room_id, create=False)
+        if shared_room is not None:
+            shared_room.src_lang = speaker.source_lang
+            if shared_room.listeners:
+                shared_room.publish(source_text, speaker.source_lang, onset=now)
+
         cap = {"type": "transcription", "speaker_id": speaker.session_id,
                "speaker_name": speaker.name, "source_lang": speaker.source_lang,
                "text": source_text, "timestamp": now}
-        for lst in room["listeners"].values():
+        for lst in list(room["listeners"].values()):
             try:
                 await lst.ws.send_json(cap)
             except Exception:
                 pass
 
         tasks = []
-        for lst in room["listeners"].values():
+        for lst in list(room["listeners"].values()):
             tgt = lst.target_lang
             if tgt == speaker.source_lang:
                 continue  # already got the transcription in their language
@@ -717,68 +632,73 @@ def create_app() -> FastAPI:
             pass
 
     class _RoomInc:
-        """Incremental STT state for one room speaker: transcribe a growing buffer,
-        commit words two decodes agree on, emit clause-sized fragments mid-sentence."""
-        def __init__(self, source_lang: str, stt: FasterWhisperSTT):
+        """Incremental STT state for one room speaker."""
+        def __init__(self, source_lang: str, stt):
             self.source_lang = source_lang
             self.stt = stt
             self.agree = Agreement()
             self.frag = Fragmenter(language=source_lang)
             self.context = ""
 
+    async def _room_incremental_collect(sc: _SpeakerCtx) -> str:
+        """Run one incremental decode on buffered audio and return agreed new clause text if ready."""
+        if sc.inc is None:
+            return ""
+        inc = sc.inc
+        frames = np.concatenate(sc._buf) if sc._buf else np.array([], dtype=np.float32)
+        if len(frames) < int(0.8 * AUDIO_SAMPLE_RATE):
+            return ""
+        if time.perf_counter() - sc.last_step < 0.5:
+            return ""
+        sc.last_step = time.perf_counter()
+        loop = asyncio.get_event_loop()
+        segs, _, _ = await loop.run_in_executor(
+            None, lambda: inc.stt.transcribe_audio(
+                frames, AUDIO_SAMPLE_RATE,
+                language=None if inc.source_lang == "auto" else inc.source_lang,
+                vad_filter=False, word_timestamps=True))
+        words = [(w.word.strip(), w.start, w.end)
+                 for sgm in segs for w in (getattr(sgm, "words", None) or [])
+                 if w.word.strip()]
+        committed = inc.agree.update(words)
+        if committed:
+            inc.frag.push([(w[0], w[1], w[2]) for w in committed], time.perf_counter())
+            inc.context += " " + " ".join(w[0] for w in committed)
+            max_end_s = max(w[2] for w in committed)
+            drop_samples = int(max_end_s * AUDIO_SAMPLE_RATE)
+            dropped = 0
+            while sc._buf and dropped < drop_samples:
+                b = sc._buf[0]
+                if dropped + len(b) <= drop_samples:
+                    dropped += len(b); sc._buf.pop(0)
+                else:
+                    sc._buf[0] = b[drop_samples - dropped:]
+                    dropped = drop_samples
+        text = inc.frag.pop(time.perf_counter(),
+                            next_word=inc.agree.prev[0][0] if inc.agree.prev else None)
+        if text:
+            new_text = _room_new_text(text, sc.synced_text)
+            if new_text:
+                sc.synced_text = (sc.synced_text + " " + new_text).strip()
+                return new_text
+        return ""
+
     async def _room_incremental_step(websocket, sc: _SpeakerCtx, room_id: str, now: float):
-        """Run one incremental decode on the speaker's buffered audio; emit agreed
-        fragments as they become ready (mid-sentence streaming)."""
         room = _room(room_id)
         speaker_ctx = room["speakers"].get(sc.session_id)
         if speaker_ctx is None or speaker_ctx.inc is None:
             return
-        inc = speaker_ctx.inc
-        frames = np.concatenate(sc._buf) if sc._buf else np.array([], dtype=np.float32)
-        if len(frames) < int(0.8 * AUDIO_SAMPLE_RATE):   # need at least ~0.8 s of audio
-            return
-        if time.perf_counter() - sc.last_step < 0.5:
-            return
-        sc.last_step = time.perf_counter()
         try:
-            loop = asyncio.get_event_loop()
-            segs, _, _ = await loop.run_in_executor(
-                None, lambda: inc.stt.transcribe_audio(
-                    frames, AUDIO_SAMPLE_RATE,
-                    language=None if inc.source_lang == "auto" else inc.source_lang,
-                    vad_filter=False, word_timestamps=True))
-            words = [(w.word.strip(), w.start, w.end)
-                     for sgm in segs for w in (getattr(sgm, "words", None) or [])
-                     if w.word.strip()]
-            committed = inc.agree.update(words)
-            if committed:
-                inc.frag.push([(w[0], w[1], w[2]) for w in committed], time.perf_counter())
-                inc.context += " " + " ".join(w[0] for w in committed)
-                # drop decoded audio from the front so it is not re-decoded next step
-                max_end_s = max(w[2] for w in committed)
-                drop_samples = int(max_end_s * AUDIO_SAMPLE_RATE)
-                dropped = 0
-                while sc._buf and dropped < drop_samples:
-                    b = sc._buf[0]
-                    if dropped + len(b) <= drop_samples:
-                        dropped += len(b); sc._buf.pop(0)
-                    else:
-                        sc._buf[0] = b[drop_samples - dropped:]
-                        dropped = drop_samples
-            text = inc.frag.pop(time.perf_counter(),
-                                next_word=inc.agree.prev[0][0] if inc.agree.prev else None)
-            if text:
-                new_text = _room_new_text(text, speaker_ctx.synced_text)
-                if new_text:
-                    speaker_ctx.synced_text = (speaker_ctx.synced_text + " " + new_text).strip()
-                    await _room_deliver(room, speaker_ctx, new_text, time.perf_counter())
+            new_text = await _room_incremental_collect(speaker_ctx)
+            if new_text:
+                await _room_deliver(room_id, room, speaker_ctx, new_text, time.perf_counter())
         except Exception:
             logging.exception("room incremental STT error")
 
     @_app.websocket("/ws/room")
     async def room_websocket(websocket: WebSocket):
         """
-        Bidirectional multi-language room.
+        Bidirectional multi-language room (unified with /ws/listen audience via backend.room).
 
         Client (JSON):
           {"type":"join","role":"speaker|listener","name":"...",
@@ -813,7 +733,6 @@ def create_app() -> FastAPI:
                 if message["type"] != "websocket.receive":
                     continue
 
-                # ---- binary audio from a speaker ----
                 if "bytes" in message and message["bytes"] is not None:
                     if role == "speaker" and speaker_ctx is not None:
                         raw = np.frombuffer(message["bytes"], dtype=np.float32)
@@ -874,17 +793,17 @@ def create_app() -> FastAPI:
         except Exception:
             logging.exception("room WebSocket session failed")
         finally:
-            if speaker_ctx is not None and room_id in _room_state:
-                _room_state[room_id]["speakers"].pop(session_id, None)
-                for lst in list(_room_state.get(room_id, {}).get("listeners", {}).values()):
+            if speaker_ctx is not None and room_id in _room_ws_state:
+                _room_ws_state[room_id]["speakers"].pop(session_id, None)
+                for lst in list(_room_ws_state.get(room_id, {}).get("listeners", {}).values()):
                     try:
                         await lst.ws.send_json({
                             "type": "speaker_left", "session_id": session_id,
                         })
                     except Exception:
                         pass
-            elif listener_ctx is not None and room_id in _room_state:
-                _room_state[room_id]["listeners"].pop(session_id, None)
+            elif listener_ctx is not None and room_id in _room_ws_state:
+                _room_ws_state[room_id]["listeners"].pop(session_id, None)
     return _app
 
 

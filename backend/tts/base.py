@@ -156,6 +156,16 @@ def _higgs_audio_factory() -> HiggsAudioTTS:
     return HiggsAudioTTS(device=hardware.detect_backend("tts_clone"))
 
 
+def _fish_speech_api_factory():
+    from backend.providers import FishSpeechAPITTS
+    return FishSpeechAPITTS()
+
+
+def _openai_tts_api_factory():
+    from backend.providers import ProviderOpenAITTS
+    return ProviderOpenAITTS()
+
+
 TTS_ENGINES: Dict[str, Callable[[], object]] = {
     "piper": _piper_factory,
     "piper_personal": _piper_personal_factory,
@@ -166,6 +176,8 @@ TTS_ENGINES: Dict[str, Callable[[], object]] = {
     "piper_generic_en": _piper_generic_en_factory,
     "piper_generic_de": _piper_generic_de_factory,
     "piper_generic_fr": _piper_generic_fr_factory,
+    "fish_speech_api": _fish_speech_api_factory,
+    "openai_tts_api": _openai_tts_api_factory,
 }
 
 if HybridTTS is not None:
@@ -182,3 +194,4 @@ if HiggsAudioTTS is not None:
     TTS_ENGINES["higgs_audio"] = _higgs_audio_factory
 if CoquiTTS is not None:
     TTS_ENGINES["xtts"] = _xtts_factory
+

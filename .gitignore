@@ -89,3 +89,10 @@ backend/tts/piper_models
 # Router feature: live catalog cache + user config (never committed)
 cache/
 config/
+
+# AI Studio Node.js preview shim (do not push to Python app repo)
+server.ts
+package.json
+package-lock.json
+tsconfig.json
+bun.lock

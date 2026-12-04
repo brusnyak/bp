@@ -96,9 +96,19 @@ DEFAULT_STT_ENGINE = os.environ.get("BP_STT_ENGINE", "faster_whisper")  # "mlx_w
 
 
 def _effective_stt_engine(config: Dict[str, Any]) -> str:
-    """Engine for this session. mlx_whisper has no Slovak fine-tune, so a Slovak source with BP_SK_STT_MODEL set
-    (e.g. the converted kinit/whisper-large-v3-turbo-sk, 6.5% vs 10.7% plain turbo on FLEURS-sk) goes to faster-whisper."""
-    engine = config.get("stt_engine", DEFAULT_STT_ENGINE)
+    """Engine for this session. Checks explicit session config, then gateway config, then env default."""
+    engine = config.get("stt_engine")
+    if not engine:
+        try:
+            from backend.providers import load_gateway_config
+            gw = load_gateway_config()
+            stt_prov = (gw.get("provider") or {}).get("stt_provider")
+            if stt_prov and stt_prov != "local_modular":
+                engine = stt_prov
+            else:
+                engine = (gw.get("engines") or {}).get("stt_engine") or DEFAULT_STT_ENGINE
+        except Exception:
+            engine = DEFAULT_STT_ENGINE
     if engine in ("voxtral", "voxtral_vllm", "nemotron", "nemotron_streaming"):   # sources the model does not cover use Whisper (MLX on a Mac, faster-whisper elsewhere)
         if engine == "nemotron":
             from backend.stt.nemotron_stt import LANGUAGES as VOX_LANGS
@@ -532,10 +542,31 @@ def local_stt_source(model: str) -> str:
 
 
 async def _initialize_stt_model(session_data: Dict[str, Any], stt_model_size: str = DEFAULT_STT_MODEL_SIZE):
-    """Initializes the STT model for a given session via the engine registry.
-    Engine name comes from session_config['stt_engine'] or defaults to 'faster_whisper'."""
+    """Initializes the STT model for a given session via the engine registry or HTTP provider gateway."""
+    from backend.providers import get_provider, ProviderSTTAdapter, load_gateway_config
     config = session_data.get("session_config", {})
     stt_engine = _effective_stt_engine(config)
+    prov = get_provider(stt_engine)
+    is_remote_provider = bool(prov and prov.get("kind") != "local" and "stt" in (prov.get("stages") or []))
+    if is_remote_provider and not prov.get("configured"):
+        gw = load_gateway_config()
+        if (gw.get("provider") or {}).get("fallback_to_local", True):
+            logging.warning(f"Backend: STT provider '{stt_engine}' not configured; falling back to faster_whisper.")
+            stt_engine = "faster_whisper"
+            config["stt_engine"] = stt_engine
+            is_remote_provider = False
+    if is_remote_provider:
+        model_id = config.get("stt_model") or prov.get("default_model")
+        pool_config = {"provider": stt_engine, "model": model_id, "base_url": prov.get("base_url") or ""}
+        if session_data.get("stt_model") is None or session_data.get("stt_pool_config") != pool_config:
+            def prov_factory():
+                return ProviderSTTAdapter(provider_id=stt_engine, model_id=model_id)
+            if session_data.get("stt_pool_config"):
+                release_pooled_model("stt", stt_engine, **session_data["stt_pool_config"])
+            session_data["stt_model"], _ = await get_pooled_model("stt", stt_engine, prov_factory, **pool_config)
+            session_data["stt_pool_config"] = pool_config
+        return
+
     if stt_engine == "faster_whisper":
         stt_model_size = local_stt_source(stt_model_size)
         config["stt_model_size"] = stt_model_size
@@ -577,7 +608,8 @@ async def _initialize_captioner(session_data: Dict[str, Any], source_lang: str):
         session_data["captioner"] = None
 
 async def _initialize_mt_model(session_data: Dict[str, Any], source_lang: str, target_lang: str, websocket: Optional[WebSocket] = None):
-    """Initializes a specific CTranslate2MT model for a given session via the engine registry."""
+    """Initializes MT for a session — either an API provider (NVIDIA NIM, OpenRouter, Gemini, OpenAI/Ollama, custom) or local CTranslate2MT."""
+    from backend.providers import get_provider, ProviderMTAdapter, load_gateway_config
     mt_models_for_session = session_data.setdefault("mt_models", {})
     model_key = f"{source_lang}-{target_lang}"
 
@@ -586,6 +618,30 @@ async def _initialize_mt_model(session_data: Dict[str, Any], source_lang: str, t
         if model_key in mt_models_for_session:
             del mt_models_for_session[model_key]
         return
+
+    config = session_data.get("session_config", {})
+    gw = load_gateway_config()
+    gw_prov = gw.get("provider") or {}
+    gw_eng = gw.get("engines") or {}
+    mt_engine = config.get("mt_engine") or (
+        gw_prov.get("mt_provider") if gw_prov.get("mt_provider") not in (None, "", "local_modular") else gw_eng.get("mt_engine", "opus-mt")
+    )
+    prov = get_provider(mt_engine)
+    if prov and prov.get("kind") != "local" and "mt" in (prov.get("stages") or []):
+        if prov.get("configured"):
+            custom_ep = gw_prov.get("custom_endpoint") or None
+            base_url = custom_ep if mt_engine == gw_prov.get("active_provider") and custom_ep else None
+            mt_models_for_session[model_key], _ = await get_pooled_model(
+                "mt", mt_engine,
+                lambda: ProviderMTAdapter(provider_id=mt_engine, base_url=base_url),
+                source=source_lang, target=target_lang, provider=mt_engine, base_url=base_url or prov.get("base_url") or "",
+            )
+            return
+        if gw_prov.get("fallback_to_local", True):
+            logging.warning(f"Backend: MT provider '{mt_engine}' not configured; falling back to local opus-mt.")
+            mt_engine = "opus-mt"
+        else:
+            raise HTTPException(status_code=409, detail=f"MT provider '{mt_engine}' is not configured ({prov.get('ready_reason')}).")
 
     mt_model_name = get_mt_model_name(source_lang, target_lang)
     mt_model_path = f"ct2_models/{mt_model_name.replace('/', '--')}"
@@ -607,17 +663,16 @@ async def _initialize_mt_model(session_data: Dict[str, Any], source_lang: str, t
             logging.info(f"Backend: Session {session_data['client_info']}: Getting pooled MT for {model_key} at {time.strftime('%H:%M:%S', time.localtime(init_start))}...")
             try:
                 # Licence gate: allow_noncommercial from session config (default False)
-                config = session_data.get("session_config", {})
-                mt_engine = config.get("mt_engine", "opus-mt")
+                mt_engine_local = "opus-mt" if mt_engine in ("opus_mt", "opus-mt") else mt_engine
                 allow_nc = config.get("allow_noncommercial", False)
                 allow_unk = config.get("allow_unknown_license", False)
                 
                 def mt_factory():
-                    return instantiate("mt", mt_engine, model_path=mt_model_path, device=BP_MT_DEVICE,
+                    return instantiate("mt", mt_engine_local, model_path=mt_model_path, device=BP_MT_DEVICE,
                                       allow_noncommercial=allow_nc, allow_unknown=allow_unk)
                 
                 mt_models_for_session[model_key], is_new = await get_pooled_model(
-                    "mt", mt_engine, mt_factory, source=source_lang, target=target_lang, device=BP_MT_DEVICE
+                    "mt", mt_engine_local, mt_factory, source=source_lang, target=target_lang, device=BP_MT_DEVICE
                 )
                 init_end = time.time()
                 logging.info(f"Backend: Session {session_data['client_info']}: MT {'created' if is_new else 'reused'} on CPU at {time.strftime('%H:%M:%S', time.localtime(init_end))}. Duration: {init_end - init_start:.2f}s")
@@ -634,9 +689,29 @@ async def _initialize_mt_model(session_data: Dict[str, Any], source_lang: str, t
         logging.info(f"Backend: Session {session_data['client_info']}: CTranslate2MT for {model_key} already initialized.")
 
 async def _initialize_tts_models(session_data: Dict[str, Any], tts_model_choice: str, speaker_wav_path: Optional[str], speaker_text: Optional[str], speaker_lang: Optional[str]):
-    """Initializes the selected TTS engine for a session via the TTS_ENGINES registry
-    (backend/tts/base.py) — to add/remove an engine, edit that registry, not this function."""
+    """Initializes the selected TTS engine or HTTP provider for a session."""
+    from backend.providers import get_provider, resolve_tts_for_provider, load_gateway_config
     target = (session_data.get("session_config") or {}).get("target_lang", "")
+    raw_choice = tts_model_choice
+    prov = get_provider(raw_choice)
+    if prov and prov.get("kind") != "local" and "tts" in (prov.get("stages") or []):
+        if prov.get("configured"):
+            gw = load_gateway_config()
+            custom_ep = (gw.get("provider") or {}).get("custom_endpoint") or None
+            base_url = custom_ep if raw_choice == (gw.get("provider") or {}).get("active_provider") and custom_ep else None
+            canonical = target_tts_engine(raw_choice, target)
+            session_data["session_config"]["tts_model_choice"] = canonical
+            session_data["tts_engine"], _ = await get_pooled_model(
+                "tts", canonical,
+                lambda: resolve_tts_for_provider(raw_choice, base_url=base_url),
+                provider=raw_choice, base_url=base_url or prov.get("base_url") or "",
+            )
+            session_data["tts_engine_name"] = canonical
+            return
+        elif (load_gateway_config().get("provider") or {}).get("fallback_to_local", True):
+            logging.warning(f"Backend: TTS provider '{raw_choice}' not configured; falling back to piper.")
+            tts_model_choice = "piper"
+
     tts_model_choice = target_tts_engine(tts_model_choice, target)
     session_data["session_config"]["tts_model_choice"] = tts_model_choice
     # Licence gate flags from session config
@@ -719,18 +794,24 @@ async def initialize_all_models(client_info: str, source_lang: str, target_lang:
     except Exception:
         pack = None  # no pack for this pair: global defaults below
 
+    from backend.providers import load_gateway_config
+    gw_cfg = load_gateway_config()
+    gw_vad = gw_cfg.get("vad") or {}
+    gw_pipe = gw_cfg.get("pipeline") or {}
+    gw_eng = gw_cfg.get("engines") or {}
+    gw_prov = gw_cfg.get("provider") or {}
+
     from backend.latency_profiles import resolve_profile
     pack, profile_name = resolve_profile(pack or {}, os.environ.get("BP_PROFILE", "default"))
     profile_stt = pack.get("stt", {}) if profile_name != "default" else {}
     stt_model_size = profile_stt.get("model", stt_model_size)
     pack_vad = pack.get("vad", {})
-    # Precedence: env override > language pack > module default. The session usually exists already
-    # (handle_audio_stream creates it first), so these must also be applied in the .update() below.
-    vad_silence_s = float(os.environ.get("BP_VAD_SILENCE_S") or pack_vad.get("silence_timeout_s", SILENCE_TIMEOUT))
-    vad_max_segment_s = float(os.environ.get("BP_VAD_MAX_SEGMENT_S") or pack_vad.get("max_segment_s", MAX_SEGMENT_S))
+    # Precedence: env override > language pack > gateway config > module default.
+    vad_silence_s = float(os.environ.get("BP_VAD_SILENCE_S") or pack_vad.get("silence_timeout_s") or (gw_vad.get("silence_timeout_ms", SILENCE_TIMEOUT * 1000) / 1000.0))
+    vad_max_segment_s = float(os.environ.get("BP_VAD_MAX_SEGMENT_S") or pack_vad.get("max_segment_s") or (gw_vad.get("max_segment_ms", MAX_SEGMENT_S * 1000) / 1000.0))
     barge_in = os.environ.get("BP_BARGE_IN") == "1"
     # Incremental (simultaneous) mode: translate agreed words while the speaker is still talking.
-    incremental = (os.environ.get("BP_INCREMENTAL") or str(pack_vad.get("incremental", ""))).lower() in ("1", "true")
+    incremental = (os.environ.get("BP_INCREMENTAL") or str(pack_vad.get("incremental", gw_pipe.get("incremental", "")))).lower() in ("1", "true")
 
     session_data = active_sessions.setdefault(client_info, {
         "client_info": client_info,
@@ -790,10 +871,12 @@ async def initialize_all_models(client_info: str, source_lang: str, target_lang:
     for source, dest in (("device", "stt_device"), ("compute_type", "stt_compute_type"), ("beam_size", "beam_size")):
         if source in profile_stt:
             config[dest] = profile_stt[source]
-    # Language pack engine takes precedence over hardware-scan default:
-    # Parakeet for EN source, Whisper small-sk for SK/CS source.
-    if "engine" in profile_stt:
+    if "engine" in profile_stt and gw_prov.get("stt_provider", "local_modular") == "local_modular":
         config["stt_engine"] = profile_stt["engine"]
+    elif not config.get("stt_engine"):
+        config["stt_engine"] = gw_prov.get("stt_provider") if gw_prov.get("stt_provider") not in (None, "", "local_modular") else gw_eng.get("stt_engine", DEFAULT_STT_ENGINE)
+    if not config.get("mt_engine"):
+        config["mt_engine"] = gw_prov.get("mt_provider") if gw_prov.get("mt_provider") not in (None, "", "local_modular") else gw_eng.get("mt_engine", "opus-mt")
 
     logging.info(f"Backend: Session {client_info}: Initializing models at {time.strftime('%H:%M:%S', time.localtime(time.time()))}...")
 
@@ -842,183 +925,231 @@ async def route_inventory():
     return {"routes": routes}
 
 
-# --- Adaptive Config, Providers & Capabilities API ---
-_RUNTIME_CONFIG = {
-    "vad": {"enabled": True, "speech_rms_threshold": 0.012, "silence_timeout_ms": 300, "max_segment_ms": 15000, "partial_interval_ms": 400},
-    "engines": {"stt_engine": "faster_whisper", "stt_model": "large-v3-turbo", "mt_engine": "opus_mt", "tts_engine": "piper"},
-    "provider": {"active_provider": "local_modular", "custom_endpoint": "", "fallback_to_local": True},
-    "route": {"source_lang": "en", "target_lang": "sk"},
-    "rooms": {"room_label": "Meeting Room", "max_listeners": 50},
-    "pipeline": {"default_strategy": "agree_short"}
-}
+# --- Adaptive Gateway Config, Providers & Capabilities API ---
+from backend.providers import (
+    GATEWAY_PRESETS,
+    apply_gateway_patch,
+    gateway_snapshot,
+    get_provider,
+    list_providers,
+    load_gateway_config,
+    register_custom_provider,
+    remove_custom_provider,
+    reset_gateway_config,
+    test_provider_connection,
+)
 
-_CUSTOM_PROVIDERS = []
-_CUSTOM_MODELS = []
 
-
-@router.get("/capabilities", summary="System capabilities, routes, presets, and providers")
-async def api_capabilities(session=Depends(get_current_session)):
-    inv = await route_inventory()
+@router.get("/capabilities", summary="System capabilities, routes (UI caps contract), presets, and providers")
+async def api_capabilities():
+    from scripts.language_packs import all_packs, resolve
+    gw = load_gateway_config()
+    routes = []
+    for pack in all_packs():
+        assets = resolve(pack)
+        stt_cfg = pack.get("stt", {})
+        if stt_cfg.get("engine") == "faster_whisper":
+            try:
+                assets["stt"] = local_stt_source(stt_cfg.get("model", ""))
+            except HTTPException as exc:
+                assets["stt"] = None
+                assets["errors"].append(exc.detail)
+        else:
+            assets["stt"] = stt_cfg.get("model")
+        assets["resolved"] = not assets["errors"]
+        tier = "speech" if (assets["resolved"] and assets.get("tts")) else ("captions" if (assets.get("stt") and assets.get("mt")) else "setup")
+        routes.append({
+            "pair": pack["pair"],
+            "source": pack["source"],
+            "target": pack["target"],
+            "tier": tier,
+            "voice": assets.get("tts") or None,
+            "reason": (assets.get("errors") or [""])[0],
+            "assets": assets,
+            "route_status": {"pair": pack["pair"], "status": "experimental", "reason": "Live route verified per local assets/provider."},
+        })
+    _, profile = _router_hardware(None)
     return {
-        "routes": inv.get("routes", []),
+        "routes": routes,
         "config_endpoint": "/api/config",
         "schema_endpoint": "/api/config/schema",
         "providers_endpoint": "/api/providers",
         "models_endpoint": "/api/models",
-        "presets": ["general_meeting", "gemini_live_byok", "fish_speech_cloning", "cpu_low_latency", "gpu_high_accuracy", "presentation_broadcast", "lhc_hybrid"],
-        "providers": [
-            {"id": "local_modular", "name": "Local Modular (Piper / Whisper / Opus-MT)", "configured": True, "builtin": True},
-            {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
-            {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
-            {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
-        ] + _CUSTOM_PROVIDERS,
-        "active_provider": _RUNTIME_CONFIG["provider"]["active_provider"],
-        "active_engines": _RUNTIME_CONFIG["engines"],
-        "active_rooms": _RUNTIME_CONFIG["rooms"],
+        "hardware_profile": profile,
+        "presets": [
+            {"id": pid, "label": p["label"], "description": p["description"]}
+            for pid, p in GATEWAY_PRESETS.items()
+        ],
+        "providers": list_providers(),
+        "active_provider": (gw.get("provider") or {}).get("active_provider", "local_modular"),
+        "active_mode": gw.get("mode", "live"),
+        "active_goal": gw.get("goal", "near_realtime"),
+        "active_engines": gw.get("engines", {}),
+        "active_rooms": gw.get("rooms", {}),
     }
 
 
-@router.get("/config", summary="Get live runtime config")
-async def api_config_get(session=Depends(get_current_session)):
-    return {"config": _RUNTIME_CONFIG}
+@router.get("/config", summary="Get live gateway runtime config")
+async def api_config_get():
+    return gateway_snapshot()
 
 
-@router.patch("/config", summary="Update live runtime config")
-@router.put("/config", summary="Update live runtime config")
+@router.patch("/config", summary="Update live gateway runtime config")
+@router.put("/config", summary="Update live gateway runtime config")
 async def api_config_patch(body: dict, session=Depends(get_current_session)):
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=400, detail="Invalid config payload")
-    if "preset" in body:
-        preset = body["preset"]
-        if preset == "gemini_live_byok":
-            _RUNTIME_CONFIG["provider"]["active_provider"] = "gemini_live"
-        elif preset == "fish_speech_cloning":
-            _RUNTIME_CONFIG["provider"]["active_provider"] = "fish_speech"
-        elif preset == "cpu_low_latency":
-            _RUNTIME_CONFIG["vad"]["silence_timeout_ms"] = 200
-        elif preset == "gpu_high_accuracy":
-            _RUNTIME_CONFIG["engines"]["stt_model"] = "large-v3-turbo"
-    for k, v in body.items():
-        if "." in k:
-            parts = k.split(".")
-            d = _RUNTIME_CONFIG
-            for p in parts[:-1]:
-                d = d.setdefault(p, {})
-            d[parts[-1]] = v
-        elif k in _RUNTIME_CONFIG and isinstance(v, dict):
-            _RUNTIME_CONFIG[k].update(v)
-        else:
-            _RUNTIME_CONFIG[k] = v
-    return {"status": "success", "config": _RUNTIME_CONFIG}
+    try:
+        apply_gateway_patch(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    snap = gateway_snapshot()
+    return {"status": "success", **snap}
 
 
-@router.post("/config/reset", summary="Reset runtime config")
+@router.post("/config/reset", summary="Reset gateway config to environment defaults")
 async def api_config_reset(session=Depends(get_current_session)):
-    global _RUNTIME_CONFIG
-    _RUNTIME_CONFIG = {
-        "vad": {"enabled": True, "speech_rms_threshold": 0.012, "silence_timeout_ms": 300, "max_segment_ms": 15000, "partial_interval_ms": 400},
-        "engines": {"stt_engine": "faster_whisper", "stt_model": "large-v3-turbo", "mt_engine": "opus_mt", "tts_engine": "piper"},
-        "provider": {"active_provider": "local_modular", "custom_endpoint": "", "fallback_to_local": True},
-        "route": {"source_lang": "en", "target_lang": "sk"},
-        "rooms": {"room_label": "Meeting Room", "max_listeners": 50},
-        "pipeline": {"default_strategy": "agree_short"}
-    }
-    return {"status": "success", "config": _RUNTIME_CONFIG}
+    reset_gateway_config()
+    snap = gateway_snapshot()
+    return {"status": "success", **snap}
 
 
-@router.get("/config/schema", summary="Runtime config JSON schema")
+@router.post("/config/preset/{preset_id}", summary="Apply a named gateway preset")
+async def api_config_preset(preset_id: str, session=Depends(get_current_session)):
+    try:
+        apply_gateway_patch({"preset": preset_id})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    snap = gateway_snapshot()
+    return {"status": "success", **snap}
+
+
+@router.get("/config/schema", summary="Gateway config JSON schema")
 async def api_config_schema():
     return {
         "schema": {
             "type": "object",
             "properties": {
-                "vad": {"type": "object", "properties": {"silence_timeout_ms": {"type": "integer"}, "speech_rms_threshold": {"type": "number"}}},
-                "engines": {"type": "object", "properties": {"stt_engine": {"type": "string"}, "tts_engine": {"type": "string"}}},
-                "provider": {"type": "object", "properties": {"active_provider": {"type": "string"}}}
-            }
+                "mode": {"type": "string", "enum": ["live", "presentation", "room"]},
+                "goal": {"type": "string", "enum": ["near_realtime", "voice_clone", "accuracy", "api_first"]},
+                "voice_clone": {"type": "boolean"},
+                "vad": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "silence_timeout_ms": {"type": "integer"}, "speech_rms_threshold": {"type": "number"}}},
+                "engines": {"type": "object", "properties": {"stt_engine": {"type": "string"}, "mt_engine": {"type": "string"}, "tts_engine": {"type": "string"}}},
+                "provider": {"type": "object", "properties": {"active_provider": {"type": "string"}, "stt_provider": {"type": "string"}, "mt_provider": {"type": "string"}, "tts_provider": {"type": "string"}, "fallback_to_local": {"type": "boolean"}}},
+            },
         },
-        "presets": ["general_meeting", "gemini_live_byok", "fish_speech_cloning", "cpu_low_latency", "gpu_high_accuracy", "presentation_broadcast"]
+        "presets": list(GATEWAY_PRESETS.keys()),
     }
 
 
-@router.get("/providers", summary="List BYOK providers and active provider")
+@router.get("/providers", summary="List built-in + custom gateway providers and active selection")
 async def api_providers_get():
+    cfg = load_gateway_config()
     return {
-        "providers": [
-            {"id": "local_modular", "name": "Local Modular", "configured": True, "builtin": True},
-            {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
-            {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
-            {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
-        ] + _CUSTOM_PROVIDERS,
-        "active": {"active_provider": _RUNTIME_CONFIG["provider"]["active_provider"]}
+        "providers": list_providers(),
+        "active": cfg.get("provider", {}),
     }
 
 
-@router.post("/providers", summary="Register custom provider adapter")
+@router.post("/providers", summary="Register custom API or local sidecar provider adapter")
 async def api_providers_post(body: dict, session=Depends(get_current_session)):
-    pid = body.get("id") or body.get("providerId") or f"custom_{len(_CUSTOM_PROVIDERS)+1}"
-    name = body.get("name") or body.get("label") or pid
-    adapter = {
-        "id": pid,
-        "name": name,
-        "kind": body.get("kind", "openai_compatible"),
-        "base_url": body.get("baseUrl") or body.get("base_url", ""),
-        "configured": True,
-        "builtin": False,
-    }
-    _CUSTOM_PROVIDERS.append(adapter)
-    return {"provider": adapter, "providers": [
-        {"id": "local_modular", "name": "Local Modular", "configured": True, "builtin": True},
-        {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
-        {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
-        {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
-    ] + _CUSTOM_PROVIDERS}
+    try:
+        adapter = register_custom_provider(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"provider": adapter, "providers": list_providers()}
+
+
+@router.post("/providers/{provider_id}/test", summary="Check provider readiness and connectivity")
+async def api_providers_test(provider_id: str, session=Depends(get_current_session)):
+    try:
+        return await asyncio.to_thread(test_provider_connection, provider_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Unknown provider '{provider_id}'")
 
 
 @router.delete("/providers/{provider_id}", summary="Delete custom provider adapter")
 async def api_providers_delete(provider_id: str, session=Depends(get_current_session)):
-    global _CUSTOM_PROVIDERS
-    _CUSTOM_PROVIDERS = [p for p in _CUSTOM_PROVIDERS if p["id"] != provider_id]
-    return {"removed": provider_id, "providers": [
-        {"id": "local_modular", "name": "Local Modular", "configured": True, "builtin": True},
-        {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
-        {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
-        {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
-    ] + _CUSTOM_PROVIDERS}
+    try:
+        removed = remove_custom_provider(provider_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not removed:
+        raise HTTPException(status_code=404, detail=f"Custom provider '{provider_id}' not found")
+    return {"removed": provider_id, "providers": list_providers()}
 
 
-@router.post("/models", summary="Register and optionally install a custom model")
+@router.post("/models", summary="Register a model or provider entry in config/models.user.json and optionally install")
 async def api_models_post(body: dict, session=Depends(get_current_session)):
-    ref = body.get("ref") or body.get("repo") or "custom-model"
+    from backend.catalog import save_user_entry
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid payload")
+    ref = (body.get("ref") or body.get("repo") or "").strip()
+    if not ref:
+        raise HTTPException(status_code=400, detail="ref is required")
+    stage = (body.get("stage") or "tts").strip()
+    if stage not in ("stt", "mt", "tts", "unified", "vad"):
+        raise HTTPException(status_code=400, detail="Invalid stage")
+    source_kind = (body.get("source_kind") or "hf").strip()
+    engine = (body.get("engine") or "custom").strip()
+    langs = body.get("languages") or ["en"]
+    if isinstance(langs, str):
+        langs = [s.strip() for s in langs.split(",") if s.strip()]
     model_id = ref.replace("/", "--")
+    source_obj: Dict[str, Any] = {"kind": source_kind, "repo": ref, "files": {}}
+    if source_kind == "local":
+        source_obj["local_path"] = ref
+    elif source_kind == "provider":
+        prov = get_provider(engine) or get_provider(ref)
+        if prov is None:
+            raise HTTPException(status_code=404, detail=f"Unknown provider '{engine or ref}'")
+        source_obj["provider_id"] = prov["id"]
     model_entry = {
         "id": model_id,
-        "stage": body.get("stage", "tts"),
-        "name": ref,
-        "engine": body.get("engine", "piper"),
-        "languages": body.get("languages", ["en", "sk"]),
-        "installed": True,
-        "source": {"kind": body.get("source_kind", "hf"), "repo": ref}
+        "stage": stage,
+        "name": body.get("name") or ref,
+        "engine": engine,
+        "languages": langs,
+        "devices": ["cpu", "cuda", "mps"] if source_kind == "provider" else ["cpu", "cuda"],
+        "min_ram_gb": 0 if source_kind == "provider" else 2,
+        "clone": bool(body.get("clone", False)),
+        "installed": False,
+        "source": source_obj,
+        "notes": "User catalog entry",
     }
-    _CUSTOM_MODELS.append(model_entry)
+    save_user_entry(model_entry)
     job_id = None
-    if body.get("install"):
+    if body.get("install") and source_kind in ("hf", "piper"):
         import uuid as _uuid
         job_id = _uuid.uuid4().hex
         with _install_lock:
-            _install_jobs[job_id] = {"state": "done", "progress": 1.0, "current": model_id, "log_tail": ["Installed successfully"], "error": None, "ids": [model_id]}
+            _install_jobs[job_id] = {"state": "queued", "progress": 0.0, "current": None, "log_tail": [], "error": None, "ids": [model_id]}
+        t = threading.Thread(target=_install_worker, args=(job_id, [model_id]), daemon=True)
+        t.start()
     return {"model": model_entry, "job_id": job_id}
 
 
 def default_strategy() -> str:
-    """Default cutting strategy supplied by the hardware preset."""
-    value = os.environ.get("BP_DEFAULT_STRATEGY", "agree")
-    return value if value in STRATEGIES else "phrase"
+    """Default cutting strategy from env or persistent gateway config."""
+    env = os.environ.get("BP_DEFAULT_STRATEGY")
+    if env and env in STRATEGIES:
+        return env
+    try:
+        val = (load_gateway_config().get("pipeline") or {}).get("default_strategy", "agree_short")
+        if val in STRATEGIES:
+            return val
+    except Exception:
+        pass
+    return "agree"
 
 
 @router.get("/session/config")
 async def session_config():
-    return {"default_strategy": default_strategy()}
+    cfg = load_gateway_config()
+    return {
+        "default_strategy": default_strategy(),
+        "mode": cfg.get("mode", "live"),
+        "goal": cfg.get("goal", "near_realtime"),
+        "provider": (cfg.get("provider") or {}).get("active_provider", "local_modular"),
+    }
 
 
 def _log_text(text) -> str:
@@ -1269,13 +1400,12 @@ def _append_job_log(job_id: str, line: str) -> None:
 
 
 def _install_worker(job_id: str, ids: list) -> None:
-    """Background download+verify+atomic move. Never runs pip."""
-    import os
+    """Background download + verify + atomic move. Never runs pip."""
     import shutil
+    import subprocess
     import urllib.request
-    import urllib.error
     import hashlib
-    import json as _json
+    from backend.catalog import load_live_cache
 
     def log(line: str) -> None:
         _append_job_log(job_id, line)
@@ -1291,13 +1421,29 @@ def _install_worker(job_id: str, ids: list) -> None:
             if error is not None:
                 job["error"] = error
 
+    def _download_file(url: str, dest_path: str, md5: str | None = None) -> None:
+        os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+        tmp_path = dest_path + ".part"
+        req = urllib.request.Request(url, headers={"User-Agent": "bp-gateway/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp, open(tmp_path, "wb") as out:
+            shutil.copyfileobj(resp, out, length=1024 * 1024)
+        if md5:
+            h = hashlib.md5()
+            with open(tmp_path, "rb") as f:
+                for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                    h.update(chunk)
+            if h.hexdigest().lower() != str(md5).lower():
+                os.remove(tmp_path)
+                raise ValueError(f"md5 mismatch for {os.path.basename(dest_path)}")
+        os.replace(tmp_path, dest_path)
+
     set_state("running", 0.0, "starting")
-    curated = load_curated()
-    by_id = {m.get("id"): m for m in curated if m.get("id")}
+    all_entries = load_curated() + load_live_cache() + load_user_entries()
+    by_id = {m.get("id"): m for m in all_entries if m.get("id")}
 
     total = len(ids)
     done = 0
-    for i, mid in enumerate(ids):
+    for mid in ids:
         m = by_id.get(mid)
         if m is None:
             set_state("error", progress=(done / total) if total else 0, current=mid, error=f"unknown model id {mid}")
@@ -1305,67 +1451,66 @@ def _install_worker(job_id: str, ids: list) -> None:
         source = m.get("source", {}) or {}
         kind = source.get("kind")
         files = source.get("files") or {}
-        url = None
-        md5 = None
-        size = None
-        dest_rel = None
-        if kind == "piper":
-            # files: {voice_key: {path, size_bytes, md5_digest}}; pick the .onnx path
-            for _k, finfo in files.items():
-                if isinstance(finfo, dict) and finfo.get("path", "").endswith(".onnx"):
-                    url = f"https://huggingface.co/rhasspy/piper-voices/resolve/main/{finfo['path']}"
-                    md5 = finfo.get("md5_digest")
-                    size = finfo.get("size_bytes")
-                    dest_rel = finfo["path"]
-                    break
-        elif kind == "hf":
-            repo = source.get("repo")
-            # Prefer an explicit single file; otherwise download the model.bin-ish first file.
-            hf_files = files or {}
-            if hf_files:
-                first = next(iter(hf_files.values()))
-                if isinstance(first, dict):
-                    url = f"https://huggingface.co/{repo}/resolve/main/{first.get('path','')}" if first.get('path') else None
-                    md5 = first.get("md5_digest")
-                    size = first.get("size_bytes")
-                    dest_rel = first.get("path")
-            if not url:
-                url = f"https://huggingface.co/{repo}/resolve/main/model.bin"
-                dest_rel = f"{mid.replace('/','--')}/model.bin"
-        else:
-            log(f"skip {mid}: kind '{kind}' not auto-installable")
-            done += 1
-            set_state("running", progress=(done / total) if total else 0, current=mid)
-            continue
-
-        if not url:
-            log(f"skip {mid}: no download url")
-            done += 1
-            set_state("running", progress=(done / total) if total else 0, current=mid)
-            continue
-
-        dest_dir = os.path.join("models", os.path.dirname(dest_rel) or mid)
-        os.makedirs(dest_dir, exist_ok=True)
-        dest_path = os.path.join(dest_dir, os.path.basename(dest_rel))
-        tmp_path = dest_path + ".part"
+        repo = source.get("repo") or ""
 
         try:
-            log(f"download {mid} -> {dest_path}")
-            req = urllib.request.Request(url, headers={"User-Agent": "bp-router/1.0"})
-            with urllib.request.urlopen(req, timeout=30) as resp, open(tmp_path, "wb") as out:
-                shutil.copyfileobj(resp, out, length=1024 * 1024)
-            # verify md5 when provided
-            if md5:
-                h = hashlib.md5()
-                with open(tmp_path, "rb") as f:
-                    for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                        h.update(chunk)
-                if h.hexdigest().lower() != str(md5).lower():
-                    os.remove(tmp_path)
-                    set_state("error", progress=(done / total) if total else 0, current=mid, error=f"md5 mismatch for {mid}")
-                    return
-            os.replace(tmp_path, dest_path)
-            log(f"installed {mid}")
+            if kind == "piper":
+                piper_dir = os.path.join(REPO_ROOT, "backend", "tts", "piper_models")
+                downloaded = False
+                for key, finfo in files.items():
+                    rel_path = finfo.get("path") if isinstance(finfo, dict) and finfo.get("path") else (key if isinstance(key, str) else "")
+                    if not rel_path.endswith(".onnx"):
+                        continue
+                    md5 = finfo.get("md5_digest") if isinstance(finfo, dict) else None
+                    base_url = f"https://huggingface.co/rhasspy/piper-voices/resolve/main/{rel_path}"
+                    dest_onnx = os.path.join(piper_dir, os.path.basename(rel_path))
+                    log(f"download {mid} -> {dest_onnx}")
+                    _download_file(base_url, dest_onnx, md5=md5)
+                    try:
+                        _download_file(base_url + ".json", dest_onnx + ".json")
+                    except Exception as cfg_exc:
+                        log(f"warn: {mid} companion .onnx.json skipped ({cfg_exc})")
+                    downloaded = True
+                    break
+                if not downloaded:
+                    log(f"skip {mid}: no .onnx path in catalog metadata")
+
+            elif kind == "hf" and repo:
+                if m.get("stage") == "mt" and repo.startswith("Helsinki-NLP/opus-mt-"):
+                    log(f"converting {repo} to CTranslate2...")
+                    proc = subprocess.run(
+                        [sys.executable, os.path.join(REPO_ROOT, "backend", "mt", "convert_opus_mt_to_ct2.py"), "--model_name", repo],
+                        cwd=REPO_ROOT,
+                        capture_output=True,
+                        text=True,
+                        timeout=600,
+                    )
+                    if proc.returncode != 0:
+                        raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "CT2 conversion failed")
+                    log(f"converted {repo} -> ct2_models/")
+                elif files:
+                    for key, finfo in files.items():
+                        rel = finfo.get("path") if isinstance(finfo, dict) and finfo.get("path") else (key if isinstance(key, str) else "")
+                        if not rel:
+                            continue
+                        url = f"https://huggingface.co/{repo}/resolve/main/{rel}"
+                        dest = os.path.join(REPO_ROOT, "models", mid.replace("/", "--"), os.path.basename(rel))
+                        md5 = finfo.get("md5_digest") if isinstance(finfo, dict) else None
+                        log(f"download {mid} ({rel}) -> {dest}")
+                        _download_file(url, dest, md5=md5)
+                else:
+                    try:
+                        from huggingface_hub import snapshot_download
+                        log(f"snapshot_download {repo}...")
+                        snapshot_download(repo_id=repo)
+                        log(f"cached {repo} in HF Hub")
+                    except ImportError:
+                        url = f"https://huggingface.co/{repo}/resolve/main/model.bin"
+                        dest = os.path.join(REPO_ROOT, "models", mid.replace("/", "--"), "model.bin")
+                        log(f"download {mid} -> {dest}")
+                        _download_file(url, dest)
+            else:
+                log(f"skip {mid}: kind '{kind}' requires no download")
         except Exception as exc:  # noqa: BLE001
             log(f"failed {mid}: {type(exc).__name__}: {exc}")
             set_state("error", progress=(done / total) if total else 0, current=mid, error=str(exc))
@@ -1398,16 +1543,30 @@ def _router_hardware(profile: str | None):
     return real, infer_profile(real)
 
 
-@router.get("/hardware", summary="Detected hardware for the router catalog")
+@router.get("/hardware", summary="Detected hardware, profile, and auto-configured stack defaults")
 async def router_hardware(session=Depends(get_current_session)):
-    from backend.hardware_scan import scan_hardware
+    from backend.hardware_scan import scan_hardware, get_config
     hw = scan_hardware()  # live scan, not the cached auto-config
     gpu = {"name": hw.gpu_name, "vram_gb": hw.vram_gb, "backend": hw.gpu} if hw.gpu != "cpu" else None
-    return {
+    real = {
         "cpu_cores": hw.cpu_cores,
         "ram_gb": hw.ram_gb,
         "gpu": gpu,
         "disk_free_gb": _disk_free(),
+    }
+    auto = get_config()
+    return {
+        **real,
+        "os": hw.os,
+        "arch": hw.arch,
+        "profile": infer_profile(real),
+        "autoconfig": {
+            "stt": {"engine": auto.stt.engine, "model_size": auto.stt.model_size, "device": auto.stt.device, "compute_type": auto.stt.compute_type},
+            "mt": {"engine": auto.mt.engine, "device": auto.mt.device},
+            "tts": {"engine": auto.tts.engine, "device": auto.tts.device},
+            "max_concurrent_sessions": auto.max_concurrent_sessions,
+            "notes": auto.notes,
+        },
     }
 
 
@@ -1570,10 +1729,28 @@ async def router_catalog_refresh(session=Depends(get_current_session)):
     return {"models": len(models), "errors": errors, "cache": LIVE_CACHE_PATH}
 
 
-@router.get("/route/plan", summary="Best STT/MT/TTS chain for a language pair; ?profile= plans for another machine")
-async def router_route_plan(src: str, tgt: str, profile: str | None = None, session=Depends(get_current_session)):
+@router.get("/route/plan", summary="Best STT/MT/TTS chain for language pair, hardware, mode, and goal")
+async def router_route_plan(
+    src: str,
+    tgt: str,
+    profile: str | None = None,
+    goal: str = "near_realtime",
+    mode: str = "live",
+    voice_clone: bool | None = None,
+    provider: str | None = None,
+    session=Depends(get_current_session),
+):
     hardware, prof = _router_hardware(profile)
-    return plan_route(src, tgt, hardware, profile=prof)
+    return plan_route(
+        src,
+        tgt,
+        hardware,
+        profile=prof,
+        goal=goal,
+        mode=mode,
+        voice_clone=voice_clone,
+        preferred_provider=provider,
+    )
 
 
 @router.post("/models/install", summary="Start an install job for model ids")
@@ -1603,13 +1780,24 @@ async def router_jobs_status(job_id: str, session=Depends(get_current_session)):
 
 @router.delete("/models/{model_id}", summary="Remove an installed model (models dirs only)")
 async def router_models_delete(model_id: str, session=Depends(get_current_session)):
-    import os
     import shutil
+    if not model_id or model_id in (".", "..") or "\\" in model_id:
+        raise HTTPException(status_code=400, detail="invalid model id")
     removed = []
     for root in ("models", "ct2_models", "onnx_models", os.path.join("backend", "tts", "piper_models")):
+        root_real = os.path.realpath(root)
         candidates = [model_id, model_id.replace("/", "--"), model_id.replace("/", "-")]
         for cand in candidates:
+            if not cand or cand in (".", ".."):
+                continue
             p = os.path.join(root, cand)
+            p_real = os.path.realpath(p)
+            try:
+                inside = os.path.commonpath([root_real, p_real]) == root_real and p_real != root_real
+            except ValueError:
+                inside = False
+            if not inside:
+                continue
             if os.path.isdir(p):
                 shutil.rmtree(p)
                 removed.append(p)
@@ -1617,7 +1805,6 @@ async def router_models_delete(model_id: str, session=Depends(get_current_sessio
                 os.remove(p)
                 removed.append(p)
     if not removed:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="model not found in models dirs")
     return {"removed": removed}
 
@@ -1634,14 +1821,12 @@ async def router_route_get(session=Depends(get_current_session)):
         return {"src": "en", "tgt": "sk", "stt": None, "mt": None, "tts": None, "voice": None}
 
 
-@router.post("/route", summary="Save route selection to config/route.json")
+@router.post("/route", summary="Save route selection to config/route.json and sync config/gateway.json")
 async def router_route_post(body: dict, session=Depends(get_current_session)):
-    import os
     import json as _json
-    from fastapi import HTTPException
     path = os.path.join(REPO_ROOT, "config", "route.json")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    allowed = {"src", "tgt", "stt", "mt", "tts", "voice"}
+    allowed = {"src", "tgt", "stt", "mt", "tts", "voice", "mode", "goal", "voice_clone", "provider", "strategy"}
     data = {k: v for k, v in (body or {}).items() if k in allowed}
     if "src" not in data or "tgt" not in data:
         raise HTTPException(status_code=400, detail="src and tgt are required")
@@ -1649,39 +1834,89 @@ async def router_route_post(body: dict, session=Depends(get_current_session)):
     with open(tmp, "w", encoding="utf-8") as f:
         _json.dump(data, f, indent=2)
     os.replace(tmp, path)
+    # Sync selection to persistent gateway config so sessions immediately pick up provider/mode/route
+    gw_patch: Dict[str, Any] = {
+        "route": {"source_lang": data["src"], "target_lang": data["tgt"]},
+    }
+    if data.get("mode"):
+        gw_patch["mode"] = data["mode"]
+    if data.get("goal"):
+        gw_patch["goal"] = data["goal"]
+    if "voice_clone" in data and isinstance(data["voice_clone"], bool):
+        gw_patch["voice_clone"] = data["voice_clone"]
+    if data.get("strategy") in STRATEGIES:
+        gw_patch["pipeline"] = {"default_strategy": data["strategy"]}
+    prov_id = data.get("provider")
+    if prov_id:
+        prov = get_provider(prov_id)
+        if prov:
+            stages = set(prov.get("stages") or [])
+            gw_patch["provider"] = {
+                "active_provider": prov_id,
+                "stt_provider": prov_id if "stt" in stages and prov_id != "local_modular" else "local_modular",
+                "mt_provider": prov_id if "mt" in stages and prov_id != "local_modular" else "local_modular",
+                "tts_provider": prov_id if "tts" in stages and prov_id != "local_modular" else "local_modular",
+            }
+    try:
+        from backend.catalog import load_live_cache, _provider_catalog_entries
+        entries = load_curated() + load_live_cache() + load_user_entries() + _provider_catalog_entries()
+        by_id = {m.get("id"): m for m in entries if m.get("id")}
+        eng_patch: Dict[str, Any] = {}
+        stt_m = by_id.get(data.get("stt"))
+        if stt_m and stt_m.get("engine"):
+            eng_patch["stt_engine"] = stt_m["engine"]
+            if stt_m["engine"] == "faster_whisper" and stt_m["id"].startswith("faster-whisper-"):
+                eng_patch["stt_model"] = stt_m["id"][len("faster-whisper-"):]
+        mt_m = by_id.get(data.get("mt"))
+        if mt_m and mt_m.get("engine"):
+            eng_patch["mt_engine"] = mt_m["engine"]
+        tts_m = by_id.get(data.get("tts"))
+        if tts_m and tts_m.get("engine"):
+            eng_patch["tts_engine"] = tts_m["engine"]
+        if eng_patch:
+            gw_patch["engines"] = eng_patch
+    except Exception:
+        pass
+    try:
+        apply_gateway_patch(gw_patch)
+    except ValueError:
+        pass
     return data
 
 
 @router.get("/health", summary="Health check — per-stage readiness, engine in use")
 async def health_check():
     """Lightweight health check for load balancers / monitoring.
-    Returns per-stage readiness, engine name + version, active sessions.
+    Returns per-stage readiness, engine name, and active sessions.
     No auth required — this is a public health endpoint."""
-    from backend.registry import engines as reg_engines
     from backend.main import active_sessions
-    
-    # Check which engines are actually loaded in sessions
+
     loaded_engines = {}
     for session_data in active_sessions.values():
-        if session_data.get("stt_model"):
-            loaded_engines.setdefault("stt", set()).add("faster_whisper")
-        for mt_key, mt_model in session_data.get("mt_models", {}).items():
-            if mt_model:
-                loaded_engines.setdefault("mt", set()).add("opus-mt")
-        if session_data.get("tts_engine"):
-            tts_name = session_data.get("tts_engine_name", "piper")
+        scfg = session_data.get("session_config") or {}
+        if session_data.get("stt_model") is not None:
+            loaded_engines.setdefault("stt", set()).add(
+                scfg.get("stt_engine") or getattr(session_data["stt_model"], "provider_id", None) or type(session_data["stt_model"]).__name__
+            )
+        for mt_model in session_data.get("mt_models", {}).values():
+            if mt_model is not None:
+                loaded_engines.setdefault("mt", set()).add(
+                    getattr(mt_model, "provider_id", None) or scfg.get("mt_engine") or "opus-mt"
+                )
+        if session_data.get("tts_engine") is not None:
+            tts_name = session_data.get("tts_engine_name") or scfg.get("tts_model_choice") or "piper"
             loaded_engines.setdefault("tts", set()).add(tts_name)
-        if session_data.get("vad_instance"):
+        if session_data.get("vad_instance") is not None:
             loaded_engines.setdefault("vad", set()).add("webrtcvad")
-    
+
     return {
         "status": "healthy",
         "active_sessions": len(active_sessions),
         "stages": {
-            "stt": {"ready": "stt" in loaded_engines, "engines": list(loaded_engines.get("stt", []))},
-            "mt": {"ready": "mt" in loaded_engines, "engines": list(loaded_engines.get("mt", []))},
-            "tts": {"ready": "tts" in loaded_engines, "engines": list(loaded_engines.get("tts", []))},
-            "vad": {"ready": "vad" in loaded_engines, "engines": list(loaded_engines.get("vad", []))},
+            "stt": {"ready": "stt" in loaded_engines, "engines": sorted(loaded_engines.get("stt", []))},
+            "mt": {"ready": "mt" in loaded_engines, "engines": sorted(loaded_engines.get("mt", []))},
+            "tts": {"ready": "tts" in loaded_engines, "engines": sorted(loaded_engines.get("tts", []))},
+            "vad": {"ready": "vad" in loaded_engines, "engines": sorted(loaded_engines.get("vad", []))},
         },
         "model_pool": get_model_pool_stats(),
         "timestamp": time.time(),
@@ -2535,6 +2770,12 @@ async def handle_audio_stream(websocket: WebSocket, token: Optional[str] = None)
 
     # Retrieve or initialize session data. client_info is "host:port", matching the key
     # app.py's websocket_endpoint initialized the session under (app.py:331).
+    from backend.providers import load_gateway_config as _load_gw_cfg
+    _gw_init = _load_gw_cfg()
+    _gw_route = _gw_init.get("route") or {}
+    _gw_eng = _gw_init.get("engines") or {}
+    _gw_vad = _gw_init.get("vad") or {}
+    _gw_prov = _gw_init.get("provider") or {}
     session_data = active_sessions.setdefault(client_info, {
         "client_info": client_info,
         "stt_model": None,
@@ -2547,17 +2788,19 @@ async def handle_audio_stream(websocket: WebSocket, token: Optional[str] = None)
         "captioner": None,  # T044
         "captioner_lock": asyncio.Lock(),  # T044: bounds captioner.feed() to one in-flight call at a time; a chunk is dropped (not queued) if the previous feed hasn't finished — best-effort, never adds backlog
         "last_transcription_text": None,  # Last non-empty streaming transcription, promoted to final if the tail segment is too short
-        "session_config": { # Default config, will be updated by client
-            "source_lang": "en",
-            "target_lang": "sk",
-            "tts_model_choice": DEFAULT_TTS_MODEL,
-            "stt_model_size": DEFAULT_STT_MODEL_SIZE,
+        "session_config": { # Initialized from gateway config, updated per WebSocket config_update
+            "source_lang": _gw_route.get("source_lang", "en"),
+            "target_lang": _gw_route.get("target_lang", "sk"),
+            "stt_engine": _gw_prov.get("stt_provider") if _gw_prov.get("stt_provider") not in (None, "", "local_modular") else _gw_eng.get("stt_engine", DEFAULT_STT_ENGINE),
+            "mt_engine": _gw_prov.get("mt_provider") if _gw_prov.get("mt_provider") not in (None, "", "local_modular") else _gw_eng.get("mt_engine", "opus-mt"),
+            "tts_model_choice": _gw_prov.get("tts_provider") if _gw_prov.get("tts_provider") not in (None, "", "local_modular") else _gw_eng.get("tts_engine", DEFAULT_TTS_MODEL),
+            "stt_model_size": _gw_eng.get("stt_model", DEFAULT_STT_MODEL_SIZE),
             "speaker_wav_path": None,
             "speaker_text": None,
             "speaker_lang": None,
-            "vad_enabled": True,
-            "vad_silence_timeout_s": SILENCE_TIMEOUT,
-            "vad_max_segment_s": MAX_SEGMENT_S,
+            "vad_enabled": _gw_vad.get("enabled", True),
+            "vad_silence_timeout_s": float(_gw_vad.get("silence_timeout_ms", SILENCE_TIMEOUT * 1000)) / 1000.0,
+            "vad_max_segment_s": float(_gw_vad.get("max_segment_ms", MAX_SEGMENT_S * 1000)) / 1000.0,
             "vad_end_of_sentence_gating": True,
             "barge_in": False,  # one-way interpretation: the speaker talking on must not cancel the translation still being voiced
             "language_pack": {},

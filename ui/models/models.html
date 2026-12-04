@@ -53,6 +53,79 @@
         <p class="hint" id="hwVerdict" data-i18n>Detecting hardware…</p>
       </section>
 
+      <section class="card gateway" id="gateway" aria-label="Gateway mode, goal, and providers">
+        <div class="gateway-head">
+          <div>
+            <h2 data-i18n>Gateway mode &amp; providers</h2>
+            <p class="hint" data-i18n>Pick the scenario, latency or voice-clone goal, and optional API adapters. Local weights and remote APIs plug cleanly into the recommended route below.</p>
+          </div>
+          <div id="gwPresets" class="preset-row" role="group" aria-label="Quick presets"></div>
+        </div>
+
+        <div class="gateway-controls">
+          <div class="seg-group">
+            <span class="label" data-i18n>Mode</span>
+            <div class="profile-tabs" id="gwModes" role="group" aria-label="Usage mode">
+              <button type="button" data-mode="live" aria-pressed="true" data-i18n>Live speech</button>
+              <button type="button" data-mode="presentation" aria-pressed="false" data-i18n>Presentation</button>
+              <button type="button" data-mode="room" aria-pressed="false" data-i18n>Multi-speaker room</button>
+            </div>
+          </div>
+
+          <div class="seg-group">
+            <span class="label" data-i18n>Goal</span>
+            <div class="profile-tabs" id="gwGoals" role="group" aria-label="Optimization goal">
+              <button type="button" data-goal="near_realtime" aria-pressed="true" data-i18n>Near-real-time</button>
+              <button type="button" data-goal="voice_clone" aria-pressed="false" data-i18n>Voice clone</button>
+              <button type="button" data-goal="accuracy" aria-pressed="false" data-i18n>Best accuracy</button>
+              <button type="button" data-goal="api_first" aria-pressed="false" data-i18n>API-first</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="gateway-provider-row">
+          <div class="field">
+            <label for="gwProvider" data-i18n>Preferred provider</label>
+            <select id="gwProvider">
+              <option value="local_modular">Local Modular (Open Weights)</option>
+            </select>
+          </div>
+          <label class="cfg-check"><input type="checkbox" id="gwFallback" checked /><span data-i18n>Auto-fallback to local models if API key is missing or unreachable</span></label>
+        </div>
+
+        <div id="providerList" class="provider-grid" aria-live="polite"></div>
+
+        <details class="drawer">
+          <summary data-i18n>Connect API or custom provider</summary>
+          <div class="drawer-body">
+            <p class="hint" data-i18n>Connect NVIDIA NIM, OpenRouter, Gemini, OpenAI/Ollama/vLLM, Fish Speech, or any custom endpoint. Specify the server environment variable name holding the key, never the secret itself.</p>
+            <div class="form-grid">
+              <div class="field"><label for="provId" data-i18n>Provider ID</label><input id="provId" class="cfg-input" placeholder="local_fish_sidecar" /></div>
+              <div class="field"><label for="provLabel" data-i18n>Display label</label><input id="provLabel" class="cfg-input" placeholder="Self-hosted Fish Speech" /></div>
+              <div class="field">
+                <label for="provKind" data-i18n>Adapter kind</label>
+                <select id="provKind">
+                  <option value="nvidia">nvidia</option>
+                  <option value="openrouter">openrouter</option>
+                  <option value="gemini">gemini</option>
+                  <option value="openai_compatible">openai_compatible</option>
+                  <option value="fish_speech">fish_speech</option>
+                  <option value="custom">custom</option>
+                </select>
+              </div>
+              <div class="field"><label for="provEnvVar" data-i18n>Server env var name (optional)</label><input id="provEnvVar" class="cfg-input" placeholder="NVIDIA_API_KEY" /></div>
+              <div class="field"><label for="provBaseUrl" data-i18n>Base URL</label><input id="provBaseUrl" class="cfg-input" type="url" placeholder="http://127.0.0.1:8080" /></div>
+              <div class="field"><label for="provDefaultModel" data-i18n>Default model ID</label><input id="provDefaultModel" class="cfg-input" placeholder="speech-1.6" /></div>
+              <div class="field"><label for="provStages" data-i18n>Supported stages</label><input id="provStages" class="cfg-input" placeholder="stt, mt, tts" value="mt" /></div>
+            </div>
+            <div class="button-row">
+              <button type="button" class="btn btn-primary" id="provSaveBtn" data-i18n>Save provider adapter</button>
+            </div>
+            <p id="provMsg" class="hint" role="status"></p>
+          </div>
+        </details>
+      </section>
+
       <section class="card plan" id="plan" aria-label="Recommended route">
         <h2 data-i18n>Recommended route</h2>
         <div class="plan-empty hint" id="planEmpty" hidden data-i18n>Pick two languages to see the route.</div>
@@ -68,223 +141,6 @@
             </div>
           </div>
         </div>
-      </section>
-
-      <section class="card runtime-config" id="runtime-config" aria-label="Runtime and agent configuration">
-        <div class="runtime-head">
-          <div>
-            <h2 data-i18n>Runtime &amp; agent configuration</h2>
-            <p class="hint" data-i18n>Live settings for segmentation (VAD), open engines, server-side BYOK providers, and hybrid meeting rooms. Automated agents can inspect and patch the same configuration at /api/config.</p>
-          </div>
-          <div id="cfgPresets" class="preset-row" role="group" aria-label="Configuration presets"></div>
-        </div>
-
-        <div>
-          <h3 class="card-title" data-i18n>Active provider &amp; BYOK connectors</h3>
-          <p class="hint" data-i18n>API keys stay on the server in environment variables (.env) and are never entered in or sent to the browser. Point to cloud providers or a local sidecar (Ollama, vLLM, Fish Speech) and switch anytime.</p>
-          <div class="cfg-grid">
-            <div class="field">
-              <label for="cfgActiveProvider" data-i18n>Active provider</label>
-              <select id="cfgActiveProvider">
-                <option value="local_modular">local_modular</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfgCustomEndpoint" data-i18n>Custom endpoint URL (optional sidecar)</label>
-              <input id="cfgCustomEndpoint" class="cfg-input" type="url" maxlength="240" placeholder="http://localhost:11434/v1" />
-            </div>
-          </div>
-          <div class="cfg-checks">
-            <label class="cfg-check"><input type="checkbox" id="cfgFallbackLocal" checked /><span data-i18n>Auto-fallback to local models if remote key is missing or unreachable</span></label>
-          </div>
-          <div id="providerList" class="provider-grid" aria-live="polite"></div>
-
-          <details class="drawer">
-            <summary data-i18n>Register custom provider adapter (endpoint &amp; env var name)</summary>
-            <div class="drawer-body">
-              <p class="hint" data-i18n>Register any OpenAI-compatible, Fish Speech, Gemini, or custom server endpoint. Provide the environment variable name holding the key on the server, never the key itself.</p>
-              <div class="form-grid">
-                <div class="field"><label for="provId" data-i18n>Provider ID</label><input id="provId" class="cfg-input" placeholder="custom_sidecar" /></div>
-                <div class="field"><label for="provLabel" data-i18n>Display label</label><input id="provLabel" class="cfg-input" placeholder="Local Fish / Ollama Sidecar" /></div>
-                <div class="field">
-                  <label for="provKind" data-i18n>Adapter kind</label>
-                  <select id="provKind">
-                    <option value="openai_compatible">openai_compatible</option>
-                    <option value="fish_speech">fish_speech</option>
-                    <option value="gemini">gemini</option>
-                    <option value="huggingface">huggingface</option>
-                    <option value="local">local</option>
-                    <option value="custom">custom</option>
-                  </select>
-                </div>
-                <div class="field"><label for="provEnvVar" data-i18n>Server env var name (optional)</label><input id="provEnvVar" class="cfg-input" placeholder="CUSTOM_API_KEY" /></div>
-                <div class="field"><label for="provBaseUrl" data-i18n>Base URL</label><input id="provBaseUrl" class="cfg-input" type="url" placeholder="http://localhost:11434/v1" /></div>
-                <div class="field"><label for="provDefaultModel" data-i18n>Default model ID</label><input id="provDefaultModel" class="cfg-input" placeholder="gpt-4o-mini" /></div>
-                <div class="field"><label for="provStages" data-i18n>Supported stages</label><input id="provStages" class="cfg-input" placeholder="stt, mt, tts" value="mt, tts" /></div>
-              </div>
-              <div class="button-row">
-                <button type="button" class="btn" id="provSaveBtn" data-i18n>Register adapter</button>
-              </div>
-              <p id="provMsg" class="hint" role="status"></p>
-            </div>
-          </details>
-        </div>
-
-        <div>
-          <h3 class="card-title" data-i18n>Pipeline &amp; voice activity (VAD)</h3>
-          <div class="cfg-grid">
-            <div class="field">
-              <label for="cfgStrategy" data-i18n>Speech cutting strategy</label>
-              <select id="cfgStrategy">
-                <option value="agree">agree</option>
-                <option value="phrase">phrase</option>
-                <option value="clause">clause</option>
-                <option value="agree_short">agree_short</option>
-                <option value="streaming">streaming</option>
-                <option value="hybrid">hybrid</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfgIncrStep" data-i18n>Incremental step (s)</label>
-              <input id="cfgIncrStep" class="cfg-num" type="number" min="0.1" max="2.0" step="0.05" value="0.35" />
-            </div>
-            <div class="field">
-              <label for="cfgIncrMaxWait" data-i18n>Max wait (s)</label>
-              <input id="cfgIncrMaxWait" class="cfg-num" type="number" min="0.5" max="10.0" step="0.1" value="2.5" />
-            </div>
-            <div class="field">
-              <label for="cfgVadAggressiveness" data-i18n>VAD aggressiveness (0–3)</label>
-              <input id="cfgVadAggressiveness" class="cfg-num" type="number" min="0" max="3" step="1" value="3" />
-            </div>
-            <div class="field">
-              <label for="cfgVadRms" data-i18n>Speech RMS threshold</label>
-              <input id="cfgVadRms" class="cfg-num" type="number" min="0.001" max="0.2" step="0.001" value="0.012" />
-            </div>
-            <div class="field">
-              <label for="cfgVadSilence" data-i18n>Silence timeout (ms)</label>
-              <input id="cfgVadSilence" class="cfg-num" type="number" min="150" max="3000" step="50" value="450" />
-            </div>
-            <div class="field">
-              <label for="cfgVadMaxSeg" data-i18n>Max segment (ms)</label>
-              <input id="cfgVadMaxSeg" class="cfg-num" type="number" min="800" max="15000" step="100" value="2800" />
-            </div>
-            <div class="field">
-              <label for="cfgVadPartial" data-i18n>Partial interval (ms)</label>
-              <input id="cfgVadPartial" class="cfg-num" type="number" min="200" max="2000" step="50" value="600" />
-            </div>
-          </div>
-          <div class="cfg-checks">
-            <label class="cfg-check"><input type="checkbox" id="cfgVadEnabled" checked /><span data-i18n>VAD enabled</span></label>
-            <label class="cfg-check"><input type="checkbox" id="cfgIncremental" checked /><span data-i18n>Incremental captions</span></label>
-            <label class="cfg-check"><input type="checkbox" id="cfgProsody" checked /><span data-i18n>Preserve prosody</span></label>
-            <label class="cfg-check"><input type="checkbox" id="cfgLogSessions" /><span data-i18n>Log sessions</span></label>
-          </div>
-        </div>
-
-        <div>
-          <h3 class="card-title" data-i18n>Engines &amp; compute (open identifiers)</h3>
-          <div class="cfg-grid">
-            <div class="field">
-              <label for="cfgSttEngine" data-i18n>STT engine</label>
-              <input id="cfgSttEngine" class="cfg-input" list="dlSttEngines" placeholder="faster_whisper, gemini_live…" />
-              <datalist id="dlSttEngines"></datalist>
-            </div>
-            <div class="field">
-              <label for="cfgSttModel" data-i18n>Default STT model</label>
-              <input id="cfgSttModel" class="cfg-input" list="dlSttModels" placeholder="base, small, gemini-2.5-flash…" />
-              <datalist id="dlSttModels"></datalist>
-            </div>
-            <div class="field">
-              <label for="cfgSkSttModel" data-i18n>Slovak STT model</label>
-              <input id="cfgSkSttModel" class="cfg-input" list="dlSttModels" placeholder="small, medium…" />
-            </div>
-            <div class="field">
-              <label for="cfgMtEngine" data-i18n>MT engine</label>
-              <input id="cfgMtEngine" class="cfg-input" list="dlMtEngines" placeholder="opus-mt, gemini_live, openai_compatible…" />
-              <datalist id="dlMtEngines"></datalist>
-            </div>
-            <div class="field">
-              <label for="cfgTtsEngine" data-i18n>TTS engine</label>
-              <input id="cfgTtsEngine" class="cfg-input" list="dlTtsEngines" placeholder="piper, fish_speech, omnivoice…" />
-              <datalist id="dlTtsEngines"></datalist>
-            </div>
-            <div class="field">
-              <label for="cfgDevice" data-i18n>STT / TTS device</label>
-              <select id="cfgDevice">
-                <option value="auto">auto</option>
-                <option value="cpu">cpu</option>
-                <option value="cuda">cuda</option>
-                <option value="mps">mps</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfgMtDevice" data-i18n>MT device</label>
-              <select id="cfgMtDevice">
-                <option value="auto">auto</option>
-                <option value="cpu">cpu</option>
-                <option value="cuda">cuda</option>
-                <option value="mps">mps</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfgComputeType" data-i18n>Compute precision</label>
-              <select id="cfgComputeType">
-                <option value="int8">int8</option>
-                <option value="float16">float16</option>
-                <option value="float32">float32</option>
-                <option value="auto">auto</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <h3 class="card-title" data-i18n>Meeting room &amp; broadcast defaults</h3>
-          <div class="cfg-grid">
-            <div class="field">
-              <label for="cfgRoomLabel" data-i18n>Default room label</label>
-              <input id="cfgRoomLabel" class="cfg-input" type="text" maxlength="80" value="Hybrid Meeting Room" />
-            </div>
-            <div class="field">
-              <label for="cfgRoomMode" data-i18n>Default room mode</label>
-              <select id="cfgRoomMode">
-                <option value="hybrid">hybrid</option>
-                <option value="presentation">presentation</option>
-                <option value="direct">direct</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfgMaxSpeakers" data-i18n>Max speakers per room</label>
-              <input id="cfgMaxSpeakers" class="cfg-num" type="number" min="1" max="32" step="1" value="12" />
-            </div>
-            <div class="field">
-              <label for="cfgMaxListeners" data-i18n>Max broadcast listeners</label>
-              <input id="cfgMaxListeners" class="cfg-num" type="number" min="1" max="500" step="1" value="120" />
-            </div>
-          </div>
-          <div class="cfg-checks">
-            <label class="cfg-check"><input type="checkbox" id="cfgTtsPerLang" checked /><span data-i18n>Shared TTS audio per target language</span></label>
-          </div>
-        </div>
-
-        <div class="cfg-actions">
-          <button id="cfgSaveBtn" type="button" class="btn btn-primary" data-i18n>Save configuration</button>
-          <button id="cfgResetBtn" type="button" class="btn" data-i18n>Reset defaults</button>
-          <span id="cfgStatus" class="hint" role="status"></span>
-        </div>
-
-        <details class="drawer">
-          <summary data-i18n>Agent API &amp; live JSON schema</summary>
-          <div class="drawer-body">
-            <p class="hint" data-i18n>Automated agents can configure the server with PATCH /api/config (nested JSON, dot-notation paths, or preset names), register models at POST /api/models, register adapters at POST /api/providers, and inspect constraints at GET /api/config/schema.</p>
-            <div class="button-row">
-              <button id="cfgCopyCurlBtn" type="button" class="btn" data-i18n>Copy curl PATCH</button>
-              <a class="btn" href="/api/config/schema" target="_blank" rel="noopener noreferrer" data-i18n>Open JSON Schema</a>
-            </div>
-            <pre id="cfgCurlExample" class="agent-pre"></pre>
-            <pre id="cfgJsonPreview" class="agent-pre"></pre>
-          </div>
-        </details>
       </section>
 
       <section class="landscape" id="landscape" aria-label="All models">

@@ -35,7 +35,7 @@ def test_guest_expiry_rejected_over_http_and_all_socket_modes(test_client):
     headers = {"Authorization": f"Bearer {token}"}
     assert test_client.post("/api/room", headers=headers).status_code == 401
     assert test_client.get("/api/voice-reference", headers=headers).status_code == 401
-    for path in ("/ws", "/ws/meeting", "/ws/listen?room=nope&lang=de"):
+    for path in ("/ws", "/ws/room?room=nope&lang=de", "/ws/listen?room=nope&lang=de"):
         with pytest.raises(WebSocketDisconnect):
             with test_client.websocket_connect(path + ("&" if "?" in path else "?") + "token=" + token) as ws:
                 ws.receive_json()
@@ -74,9 +74,9 @@ def test_environment_secret_creates_no_file(tmp_path, monkeypatch):
 
 
 def test_removed_routes_and_pages_are_gone(test_client):
-    for path in ("/api/login", "/api/register", "/api/token", "/api/auth/google", "/api/voices/upload", "/api/voices/process"):
+    for path in ("/api/login", "/api/register", "/api/token", "/api/auth/google", "/api/voices/upload", "/api/voices/process", "/api/meeting/create"):
         assert test_client.post(path, json={}).status_code == 404
-    for path in ("/api/auth/config", "/ui/auth/auth.html", "/ui/enroll/enroll.html", "/ui/auth/session-nav.js"):
+    for path in ("/api/auth/config", "/api/meeting/list", "/ui/auth/auth.html", "/ui/enroll/enroll.html", "/ui/auth/session-nav.js"):
         assert test_client.get(path).status_code == 404
 
 

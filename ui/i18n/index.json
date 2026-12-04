@@ -9,106 +9,106 @@
    "preview": false,
    "raw": 0,
    "reviewed": 1.0,
-   "strings": 463
+   "strings": 513
   },
   {
    "code": "cs",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 411,
+   "drafts": 390,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 411
+   "strings": 390
   },
   {
    "code": "de",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 186,
+   "drafts": 167,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
-   "reviewed": 0.49,
-   "strings": 411
+   "reviewed": 0.43,
+   "strings": 390
   },
   {
    "code": "es",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 411,
+   "drafts": 390,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 411
+   "strings": 390
   },
   {
    "code": "fr",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 411,
+   "drafts": 390,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 411
+   "strings": 390
   },
   {
    "code": "hu",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 411,
+   "drafts": 390,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 411
+   "strings": 390
   },
   {
    "code": "pl",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 411,
+   "drafts": 390,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 411
+   "strings": 390
   },
   {
    "code": "ro",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 411,
+   "drafts": 390,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 411
+   "strings": 390
   },
   {
    "code": "sk",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 186,
+   "drafts": 167,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
-   "reviewed": 0.49,
-   "strings": 411
+   "reviewed": 0.43,
+   "strings": 390
   },
   {
    "code": "uk",
-   "coverage": 0.89,
+   "coverage": 0.76,
    "dir": "ltr",
-   "drafts": 410,
+   "drafts": 389,
    "machine_draft": true,
    "preview": false,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 411
+   "strings": 390
   }
  ]
 }

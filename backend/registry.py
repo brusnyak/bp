@@ -192,7 +192,11 @@ def _in_tts(key: str) -> Callable[[], bool]:
 
 
 def target_tts_engine(engine: str, target: str) -> str:
-    """Resolve the automatic Piper choice to the output language, never its input."""
+    """Resolve the automatic Piper choice to the output language, and alias gateway API TTS names."""
+    if engine == "fish_speech":
+        return "fish_speech_api"
+    if engine == "openai_compatible":
+        return "openai_tts_api"
     if engine != "piper":
         return engine
     voices = {"sk": "piper_generic_sk", "cs": "piper", "en": "piper_generic_en",
@@ -552,6 +556,27 @@ def _register_optional() -> list:
         devices=("cpu", "cuda"), streaming=False, license="commercial-ok",
         license_note="onyx is MIT (hixady/onyx)", resource="~500 MB model",
         notes="Cross-platform RVC via ONNX Runtime. Linux/Windows/CPU/CUDA. Pack .pth + .index → .onyx first."))
+    entries.append(Capability(
+        "fish_speech_api", "tts", factory=_tts_factory("fish_speech_api"), probe=_in_tts("fish_speech_api"),
+        devices=("cpu",), streaming=False, license="commercial-ok",
+        license_note="Client calls Fish Audio Cloud or self-hosted Fish Speech server",
+        resource="network API / sidecar", notes="Zero-shot cloning via FISH_API_KEY or FISH_BASE_URL."))
+    entries.append(Capability(
+        "openai_tts_api", "tts", factory=_tts_factory("openai_tts_api"), probe=_in_tts("openai_tts_api"),
+        devices=("cpu",), streaming=False, license="commercial-ok",
+        license_note="OpenAI-compatible /audio/speech API client",
+        resource="network API / sidecar", notes="OpenAI or local speech server via OPENAI_API_KEY / OPENAI_BASE_URL."))
+    for extra_tts, license_tag, note in (
+        ("f5_tts", "commercial-ok", "F5-TTS local cloning wrapper"),
+        ("e2_tts", "commercial-ok", "E2-TTS local cloning wrapper"),
+        ("fish_audio", "non-commercial", "Local Fish Audio S2-Pro wrapper"),
+        ("higgs_audio", "unknown", "Local Higgs Audio wrapper"),
+    ):
+        entries.append(Capability(
+            extra_tts, "tts", factory=_tts_factory(extra_tts), probe=_in_tts(extra_tts),
+            devices=("cuda", "mps"), streaming=True, license=license_tag,
+            license_note="Verify model weights licence before shipping", resource="GPU",
+            notes=note))
 
     skipped = []
     for cap in entries:

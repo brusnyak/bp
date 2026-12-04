@@ -44,6 +44,15 @@ class Listener:
     audio_chunks: int = 0
 
 
+@dataclass
+class Speaker:
+    id: str
+    ws: Any
+    name: str
+    source_lang: str
+    joined: float = field(default_factory=time.time)
+
+
 class _Channel:
     """Everything for one target language: ordered queue, worker, playout scheduler."""
 
@@ -61,6 +70,7 @@ class Room:
     def __init__(self, room_id: str) -> None:
         self.room_id = room_id
         self.listeners: Dict[str, Listener] = {}
+        self.speakers: Dict[str, Speaker] = {}
         self.channels: Dict[str, _Channel] = {}
         self.created = time.time()
         self.published = 0
@@ -70,6 +80,16 @@ class Room:
     # -- membership ---------------------------------------------------------------------------------------------------
     def languages(self) -> set:
         return {l.lang for l in self.listeners.values()}
+
+    def add_speaker(self, ws: Any, name: str, source_lang: str) -> Speaker:
+        spk = Speaker(id=secrets.token_hex(4), ws=ws, name=name or "Speaker", source_lang=source_lang)
+        self.speakers[spk.id] = spk
+        if self.src_lang is None:
+            self.src_lang = source_lang
+        return spk
+
+    def remove_speaker(self, speaker_id: str) -> None:
+        self.speakers.pop(speaker_id, None)
 
     def add_listener(self, ws: Any, lang: str) -> Listener:
         if len(self.listeners) >= MAX_LISTENERS:
@@ -146,7 +166,9 @@ class Room:
             translated = text
             try:
                 translated = (await translate(text, src_lang, lang)).strip()
+                mt_s = now() - t_mt
             except Exception:
+                mt_s = now() - t_mt
                 log.exception("room %s: translation to '%s' unavailable, sending source caption only", self.room_id, lang)
             if translated:
                 caption["translated"] = translated
@@ -193,6 +215,23 @@ _tts_cache: Dict[str, Tuple[Any, asyncio.Lock]] = {}
 
 
 async def default_translate(text: str, src: str, tgt: str) -> str:
+    from backend.providers import get_provider, ProviderMTAdapter, load_gateway_config
+    gw = load_gateway_config()
+    gw_prov = gw.get("provider") or {}
+    gw_eng = gw.get("engines") or {}
+    mt_engine = gw_prov.get("mt_provider") if gw_prov.get("mt_provider") not in (None, "", "local_modular") else gw_eng.get("mt_engine", "opus-mt")
+    prov = get_provider(mt_engine)
+    if prov and prov.get("kind") != "local" and "mt" in (prov.get("stages") or []) and prov.get("configured"):
+        pkey = f"provider:{mt_engine}:{prov.get('base_url') or ''}"
+        if pkey not in _mt_cache:
+            custom_ep = gw_prov.get("custom_endpoint") or None
+            base_url = custom_ep if mt_engine == gw_prov.get("active_provider") and custom_ep else None
+            _mt_cache[pkey] = (ProviderMTAdapter(provider_id=mt_engine, base_url=base_url), asyncio.Lock())
+        mt, lock = _mt_cache[pkey]
+        async with lock:
+            out, _ = await asyncio.get_running_loop().run_in_executor(None, lambda: mt.translate(text, src, tgt))
+        return out
+
     key = f"{src}-{tgt}"
     if key not in _mt_cache:
         from backend.registry import instantiate
@@ -207,12 +246,43 @@ async def default_translate(text: str, src: str, tgt: str) -> str:
 
 
 async def default_synth(text: str, lang: str) -> Tuple[np.ndarray, int]:
-    tts_engine = os.environ.get("BP_TTS_ENGINE", "piper")
-    key = tts_engine if tts_engine != "piper" else target_tts_engine("piper", lang)
-    if f"{tts_engine}:{lang}" not in _tts_cache:
-        from backend.registry import instantiate, target_tts_engine
-        _tts_cache[f"{tts_engine}:{lang}"] = (instantiate("tts", key), asyncio.Lock())
-    tts, lock = _tts_cache[f"{tts_engine}:{lang}"]
+    from backend.registry import instantiate, target_tts_engine
+    from backend.providers import get_provider, resolve_tts_for_provider, load_gateway_config
+    gw = load_gateway_config()
+    gw_prov = gw.get("provider") or {}
+    gw_eng = gw.get("engines") or {}
+    env_tts = os.environ.get("BP_TTS_ENGINE")
+    if env_tts:
+        tts_engine = env_tts
+    elif gw_prov.get("tts_provider") not in (None, "", "local_modular"):
+        tts_engine = gw_prov["tts_provider"]
+    else:
+        tts_engine = gw_eng.get("tts_engine", "piper")
+
+    prov = get_provider(tts_engine)
+    if prov and prov.get("kind") != "local" and "tts" in (prov.get("stages") or []):
+        if prov.get("configured"):
+            cache_key = f"provider:{tts_engine}:{prov.get('base_url') or ''}"
+            if cache_key not in _tts_cache:
+                custom_ep = gw_prov.get("custom_endpoint") or None
+                base_url = custom_ep if tts_engine == gw_prov.get("active_provider") and custom_ep else None
+                _tts_cache[cache_key] = (resolve_tts_for_provider(tts_engine, base_url=base_url), asyncio.Lock())
+            tts, lock = _tts_cache[cache_key]
+            speaker_wav = os.environ.get("BP_SPEAKER_WAV", "")
+            async with lock:
+                if speaker_wav and os.path.exists(speaker_wav):
+                    wav, sr, _ = await asyncio.get_running_loop().run_in_executor(
+                        None, lambda: tts.synthesize(text, language=lang, speaker_wav_path=speaker_wav))
+                else:
+                    wav, sr, _ = await asyncio.get_running_loop().run_in_executor(None, lambda: tts.synthesize(text, language=lang))
+            return np.asarray(wav), int(sr)
+        elif gw_prov.get("fallback_to_local", True):
+            tts_engine = "piper"
+
+    key = target_tts_engine(tts_engine, lang)
+    if f"{key}:{lang}" not in _tts_cache:
+        _tts_cache[f"{key}:{lang}"] = (instantiate("tts", key), asyncio.Lock())
+    tts, lock = _tts_cache[f"{key}:{lang}"]
     tts_lang = getattr(tts, "LANGUAGE_OVERRIDES", {}).get(lang, lang)
     speaker_wav = os.environ.get("BP_SPEAKER_WAV", "")
     async with lock:
