@@ -1,7 +1,7 @@
 {
-  "name": "Hlas — live voice translation in your own voice",
-  "short_name": "Hlas",
-  "description": "Near-real-time EN↔SK speech translation with voice cloning. Local-first STT→MT→TTS pipeline with floating subtitles.",
+  "name": "Real-Time Speech Translation",
+  "short_name": "Speech Translation",
+  "description": "Adaptive near-real-time speech translation, floating subtitles, hybrid rooms, and server-side BYOK model routing.",
   "id": "/ui/live-speech/live.html",
   "start_url": "/ui/live-speech/live.html",
   "scope": "/ui/",

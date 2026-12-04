@@ -53,6 +53,28 @@ The Kaggle kernel `yegorby/au-talking-head-musetalk-t4` is a separate GPU pipeli
 
 Poll status: `kaggle kernels status yegorby/au-talking-head-musetalk-t4`
 
+## Local coding agent checklist (live browser demo & screen GIF capture)
+
+Run these steps locally (on the target macOS, Linux, or Windows machine with audio hardware and virtualenv installed):
+
+1. **Install & boot the Python server**:
+   ```bash
+   make quickstart        # or PRESET=mac | nvidia | cpu
+   ```
+   Verify `http://localhost:8000` serves the UI and `make test` passes.
+2. **Walk through all UI modes in Chrome/Edge (or Playwright)**:
+   - `/` — confirm the animated preview plays cleanly and **Try your voice** navigates to `/ui/live-speech/live.html`.
+   - `/ui/live-speech/live.html` — test live mic -> captions -> translated WAV output (or virtual audio cable via `scripts/audio/setup_windows.ps1` / `setup_macos.py` / `setup_linux.py`).
+   - `/ui/listen/listen.html?room=demo1` — verify QR/link listener captions and per-language audio.
+   - `/ui/room/room.html` — verify bidirectional two-tab room session.
+   - `/ui/models/models.html` — verify hardware detection, installed model readiness, and route selection.
+3. **Record or refresh README GIFs (`documentation/visuals/*.gif`)**:
+   - Capture browser recordings with Playwright (`recordVideo`) and convert to palette-optimized GIFs via FFmpeg:
+     ```bash
+     ffmpeg -y -i recording.webm -vf "fps=12,scale=960:-1:flags=lanczos,palettegen" palette.png
+     ffmpeg -y -i recording.webm -i palette.png -lavfi "fps=12,scale=960:-1:flags=lanczos [x]; [x][1:v] paletteuse" documentation/visuals/demo-live-speech.gif
+     ```
+
 ## If something is off
 
 - Server logs: `logs/bp-server.log` (timings, engine names; texts redacted).

@@ -70,5 +70,16 @@
 .mic-meter-bar { height: 100%; width: 0%; background: var(--bp-accent); transition: width var(--bp-dur-fast) var(--bp-ease); }
 .mic-meter-bar.active { background: var(--bp-danger); }
 
+.card + .card, .card + .room-grid, .room-grid + .card { margin-top: var(--bp-s4); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--bp-s3); flex-wrap: wrap; margin-bottom: var(--bp-s3); }
+.card-head h2 { margin: 0; font-size: var(--bp-t-md); font-weight: 700; }
+.lang-field-compact { width: min(100%, 14rem); }
+.share-row { display: flex; gap: var(--bp-s2); align-items: center; flex-wrap: wrap; }
+.share-row input { flex: 1 1 16rem; min-width: 0; }
+.room-qr { margin-top: var(--bp-s3); padding: var(--bp-s3); border: 1px solid var(--bp-hairline); border-radius: var(--bp-r-md); background: var(--bp-surface); width: fit-content; }
+.room-qr img { max-width: 10rem; height: auto; display: block; }
+.listener-note { text-align: center; max-width: 42rem; margin: var(--bp-s4) auto 0; }
+.button-row { display: flex; flex-wrap: wrap; gap: var(--bp-s2); align-items: center; }
+
 /* hidden utility (reinforces app.css) */
 .hidden { display: none !important; }

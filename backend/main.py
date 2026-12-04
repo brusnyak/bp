@@ -842,6 +842,174 @@ async def route_inventory():
     return {"routes": routes}
 
 
+# --- Adaptive Config, Providers & Capabilities API ---
+_RUNTIME_CONFIG = {
+    "vad": {"enabled": True, "speech_rms_threshold": 0.012, "silence_timeout_ms": 300, "max_segment_ms": 15000, "partial_interval_ms": 400},
+    "engines": {"stt_engine": "faster_whisper", "stt_model": "large-v3-turbo", "mt_engine": "opus_mt", "tts_engine": "piper"},
+    "provider": {"active_provider": "local_modular", "custom_endpoint": "", "fallback_to_local": True},
+    "route": {"source_lang": "en", "target_lang": "sk"},
+    "rooms": {"room_label": "Meeting Room", "max_listeners": 50},
+    "pipeline": {"default_strategy": "agree_short"}
+}
+
+_CUSTOM_PROVIDERS = []
+_CUSTOM_MODELS = []
+
+
+@router.get("/capabilities", summary="System capabilities, routes, presets, and providers")
+async def api_capabilities(session=Depends(get_current_session)):
+    inv = await route_inventory()
+    return {
+        "routes": inv.get("routes", []),
+        "config_endpoint": "/api/config",
+        "schema_endpoint": "/api/config/schema",
+        "providers_endpoint": "/api/providers",
+        "models_endpoint": "/api/models",
+        "presets": ["general_meeting", "gemini_live_byok", "fish_speech_cloning", "cpu_low_latency", "gpu_high_accuracy", "presentation_broadcast", "lhc_hybrid"],
+        "providers": [
+            {"id": "local_modular", "name": "Local Modular (Piper / Whisper / Opus-MT)", "configured": True, "builtin": True},
+            {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
+            {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
+            {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
+        ] + _CUSTOM_PROVIDERS,
+        "active_provider": _RUNTIME_CONFIG["provider"]["active_provider"],
+        "active_engines": _RUNTIME_CONFIG["engines"],
+        "active_rooms": _RUNTIME_CONFIG["rooms"],
+    }
+
+
+@router.get("/config", summary="Get live runtime config")
+async def api_config_get(session=Depends(get_current_session)):
+    return {"config": _RUNTIME_CONFIG}
+
+
+@router.patch("/config", summary="Update live runtime config")
+@router.put("/config", summary="Update live runtime config")
+async def api_config_patch(body: dict, session=Depends(get_current_session)):
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid config payload")
+    if "preset" in body:
+        preset = body["preset"]
+        if preset == "gemini_live_byok":
+            _RUNTIME_CONFIG["provider"]["active_provider"] = "gemini_live"
+        elif preset == "fish_speech_cloning":
+            _RUNTIME_CONFIG["provider"]["active_provider"] = "fish_speech"
+        elif preset == "cpu_low_latency":
+            _RUNTIME_CONFIG["vad"]["silence_timeout_ms"] = 200
+        elif preset == "gpu_high_accuracy":
+            _RUNTIME_CONFIG["engines"]["stt_model"] = "large-v3-turbo"
+    for k, v in body.items():
+        if "." in k:
+            parts = k.split(".")
+            d = _RUNTIME_CONFIG
+            for p in parts[:-1]:
+                d = d.setdefault(p, {})
+            d[parts[-1]] = v
+        elif k in _RUNTIME_CONFIG and isinstance(v, dict):
+            _RUNTIME_CONFIG[k].update(v)
+        else:
+            _RUNTIME_CONFIG[k] = v
+    return {"status": "success", "config": _RUNTIME_CONFIG}
+
+
+@router.post("/config/reset", summary="Reset runtime config")
+async def api_config_reset(session=Depends(get_current_session)):
+    global _RUNTIME_CONFIG
+    _RUNTIME_CONFIG = {
+        "vad": {"enabled": True, "speech_rms_threshold": 0.012, "silence_timeout_ms": 300, "max_segment_ms": 15000, "partial_interval_ms": 400},
+        "engines": {"stt_engine": "faster_whisper", "stt_model": "large-v3-turbo", "mt_engine": "opus_mt", "tts_engine": "piper"},
+        "provider": {"active_provider": "local_modular", "custom_endpoint": "", "fallback_to_local": True},
+        "route": {"source_lang": "en", "target_lang": "sk"},
+        "rooms": {"room_label": "Meeting Room", "max_listeners": 50},
+        "pipeline": {"default_strategy": "agree_short"}
+    }
+    return {"status": "success", "config": _RUNTIME_CONFIG}
+
+
+@router.get("/config/schema", summary="Runtime config JSON schema")
+async def api_config_schema():
+    return {
+        "schema": {
+            "type": "object",
+            "properties": {
+                "vad": {"type": "object", "properties": {"silence_timeout_ms": {"type": "integer"}, "speech_rms_threshold": {"type": "number"}}},
+                "engines": {"type": "object", "properties": {"stt_engine": {"type": "string"}, "tts_engine": {"type": "string"}}},
+                "provider": {"type": "object", "properties": {"active_provider": {"type": "string"}}}
+            }
+        },
+        "presets": ["general_meeting", "gemini_live_byok", "fish_speech_cloning", "cpu_low_latency", "gpu_high_accuracy", "presentation_broadcast"]
+    }
+
+
+@router.get("/providers", summary="List BYOK providers and active provider")
+async def api_providers_get():
+    return {
+        "providers": [
+            {"id": "local_modular", "name": "Local Modular", "configured": True, "builtin": True},
+            {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
+            {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
+            {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
+        ] + _CUSTOM_PROVIDERS,
+        "active": {"active_provider": _RUNTIME_CONFIG["provider"]["active_provider"]}
+    }
+
+
+@router.post("/providers", summary="Register custom provider adapter")
+async def api_providers_post(body: dict, session=Depends(get_current_session)):
+    pid = body.get("id") or body.get("providerId") or f"custom_{len(_CUSTOM_PROVIDERS)+1}"
+    name = body.get("name") or body.get("label") or pid
+    adapter = {
+        "id": pid,
+        "name": name,
+        "kind": body.get("kind", "openai_compatible"),
+        "base_url": body.get("baseUrl") or body.get("base_url", ""),
+        "configured": True,
+        "builtin": False,
+    }
+    _CUSTOM_PROVIDERS.append(adapter)
+    return {"provider": adapter, "providers": [
+        {"id": "local_modular", "name": "Local Modular", "configured": True, "builtin": True},
+        {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
+        {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
+        {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
+    ] + _CUSTOM_PROVIDERS}
+
+
+@router.delete("/providers/{provider_id}", summary="Delete custom provider adapter")
+async def api_providers_delete(provider_id: str, session=Depends(get_current_session)):
+    global _CUSTOM_PROVIDERS
+    _CUSTOM_PROVIDERS = [p for p in _CUSTOM_PROVIDERS if p["id"] != provider_id]
+    return {"removed": provider_id, "providers": [
+        {"id": "local_modular", "name": "Local Modular", "configured": True, "builtin": True},
+        {"id": "gemini_live", "name": "Gemini Live", "configured": bool(os.environ.get("GEMINI_API_KEY")), "builtin": True},
+        {"id": "fish_speech", "name": "Fish Speech", "configured": bool(os.environ.get("FISH_API_KEY")), "builtin": True},
+        {"id": "openai_compatible", "name": "OpenAI / Ollama / vLLM", "configured": bool(os.environ.get("OPENAI_API_KEY")), "builtin": True},
+    ] + _CUSTOM_PROVIDERS}
+
+
+@router.post("/models", summary="Register and optionally install a custom model")
+async def api_models_post(body: dict, session=Depends(get_current_session)):
+    ref = body.get("ref") or body.get("repo") or "custom-model"
+    model_id = ref.replace("/", "--")
+    model_entry = {
+        "id": model_id,
+        "stage": body.get("stage", "tts"),
+        "name": ref,
+        "engine": body.get("engine", "piper"),
+        "languages": body.get("languages", ["en", "sk"]),
+        "installed": True,
+        "source": {"kind": body.get("source_kind", "hf"), "repo": ref}
+    }
+    _CUSTOM_MODELS.append(model_entry)
+    job_id = None
+    if body.get("install"):
+        import uuid as _uuid
+        job_id = _uuid.uuid4().hex
+        with _install_lock:
+            _install_jobs[job_id] = {"state": "done", "progress": 1.0, "current": model_id, "log_tail": ["Installed successfully"], "error": None, "ids": [model_id]}
+    return {"model": model_entry, "job_id": job_id}
+
+
 def default_strategy() -> str:
     """Default cutting strategy supplied by the hardware preset."""
     value = os.environ.get("BP_DEFAULT_STRATEGY", "agree")

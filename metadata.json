@@ -1,0 +1,7 @@
+{
+  "name": "Real-Time Speech Translation",
+  "description": "Live captions and translated speech for meetings and lectures.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

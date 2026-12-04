@@ -5,6 +5,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Function to set the theme
   const setTheme = (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
+    if (document.body && document.body.hasAttribute('data-theme')) {
+      document.body.removeAttribute('data-theme');
+    }
     try { localStorage.setItem('theme', theme); } catch (e) { /* storage blocked */ }
     updateToggleIcon(theme);
   };
@@ -13,10 +16,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const updateToggleIcon = (theme) => {
     const icon = theme === 'dark' ? 'light_mode' : 'dark_mode';
     if (themeToggle) {
-      themeToggle.querySelector('.material-symbols-outlined').textContent = icon;
+      const span = themeToggle.querySelector('.material-symbols-outlined');
+      if (span) span.textContent = icon;
     }
     if (mobileThemeToggle) {
-      mobileThemeToggle.querySelector('.material-symbols-outlined').textContent = icon;
+      const span = mobileThemeToggle.querySelector('.material-symbols-outlined');
+      if (span) span.textContent = icon;
     }
   };
 

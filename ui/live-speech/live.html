@@ -10,7 +10,6 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/ui/images/icon-192.png" />
     <link rel="apple-touch-icon" href="/ui/images/icon-192.png" />
     <link rel="stylesheet" href="/ui/global-styles.css" />
-    <link rel="stylesheet" href="/ui/site.css?v=20261105" />
     <script>
       // PWA shell: register the service worker (control-room installable, UI resilient offline).
       // Models/voices/API stay live on the backend — never cached (see ui/sw.js).
@@ -30,21 +29,24 @@
     <link rel="stylesheet" href="/ui/shared/lang-picker.css" />
     <script src="/ui/vendor/chart.min.js"></script>
 </head>
-  <body data-theme="light">
+  <body>
+    <a class="skip" href="#main" data-i18n>Skip to content</a>
     <header class="bp-header">
       <div class="bp-wrap bp-header-inner">
-        <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true">BP</span><span>Speech Translation</span></a>
+        <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
         <nav class="bp-nav" aria-label="Pages">
           <a href="/ui/live-speech/live.html" aria-current="page" data-i18n>Live speech</a>
           <a href="/ui/listen/listen.html" data-i18n>Presentation</a>
           <a href="/ui/room/room.html" data-i18n>Room</a>
+          <a href="/ui/models/models.html" data-i18n>Models</a>
         </nav>
         <div class="bp-actions">
+          <span class="lang-slot"></span>
           <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined" aria-hidden="true"></span></button>
         </div>
       </div>
     </header>
-    <main class="bp-wrap bp-main">
+    <main id="main" class="bp-wrap bp-main">
       <h1 data-i18n>Live speech</h1>
       <p class="bp-sub" data-i18n>Speak, read the transcript, hear the translation.</p>
       <section class="card controls" aria-label="Translation controls">
@@ -100,8 +102,6 @@
               <p id="roomQrUrl" class="hint"></p>
             </div>
           </div>
-          <span class="spacer"></span>
-          <button id="startStopBtn" class="btn btn-primary" type="button">Start</button>
         </div>
       </section>
       <p id="routeStatus" class="status-line" role="status" aria-live="polite" aria-atomic="true">Connecting…</p>
@@ -180,6 +180,33 @@
               </select>
             </details>
           </section>
+          <section class="card wide" id="more-vad">
+            <h2 data-i18n>Speech segmentation (VAD &amp; backend config)</h2>
+            <p class="hint" data-i18n>Adjust live silence thresholds and save them to the backend config (also editable by agents via /api/config).</p>
+            <div class="vad-grid">
+              <label class="check-row">
+                <input type="checkbox" id="vadEnabledCheckbox" checked />
+                <span data-i18n>Enable VAD pause detection</span>
+              </label>
+              <div class="field">
+                <label for="vadRmsThresholdInput" data-i18n>Speech RMS threshold</label>
+                <input id="vadRmsThresholdInput" type="number" min="0.001" max="0.2" step="0.001" value="0.012" />
+              </div>
+              <div class="field">
+                <label for="vadSilenceMsInput" data-i18n>Silence timeout (ms)</label>
+                <input id="vadSilenceMsInput" type="number" min="150" max="3000" step="50" value="450" />
+              </div>
+              <div class="field">
+                <label for="vadMaxSegmentMsInput" data-i18n>Max segment (ms)</label>
+                <input id="vadMaxSegmentMsInput" type="number" min="800" max="15000" step="100" value="2800" />
+              </div>
+            </div>
+            <div class="button-row vad-actions">
+              <button id="saveLiveConfigBtn" type="button" class="btn btn-primary" data-i18n>Save backend config</button>
+              <a class="btn" href="/ui/models/models.html#runtime-config" data-i18n>All engine &amp; agent settings</a>
+              <span id="liveConfigStatus" class="hint" role="status"></span>
+            </div>
+          </section>
         </div>
       </details>
 
@@ -250,7 +277,7 @@
                 <button class="btn-small passage-tab" data-lang="sk">Slovenčina</button>
                 <button class="btn-small passage-tab" data-lang="cs">Čeština</button>
               </p>
-              <pre class="reading-text" id="readingText" style="white-space:pre-wrap;max-height:220px;overflow:auto;">loading…</pre>
+              <pre class="reading-text" id="readingText">loading…</pre>
               <div class="input-level-container modal-input-level" aria-live="polite" aria-atomic="true">
                 <span class="Mic Input Level"></span>
                 <label id="modalMicLevelLabel" class="visually-hidden" data-i18n>Mic Input Level:</label>

@@ -1,35 +1,40 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Presentation — Live Translation</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Presentation — Real-Time Speech Translation</title>
   <link rel="manifest" href="/ui/manifest.webmanifest" />
   <meta name="theme-color" content="#0A1C4F" />
   <link rel="icon" type="image/png" sizes="192x192" href="/ui/images/icon-192.png" />
   <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="/ui/images/icon-192.png" />
+  <link rel="stylesheet" href="/ui/vendor/fonts.css" />
+  <link rel="stylesheet" href="/ui/vendor/material-symbols.css" />
   <link rel="stylesheet" href="/ui/global-styles.css" />
-  <link rel="stylesheet" href="/ui/site.css?v=20261105" />
-  <link rel="stylesheet" href="/ui/app.css?v=20261115-ds" />
   <link rel="stylesheet" href="/ui/tokens.css?v=20261115-ds" />
+  <link rel="stylesheet" href="/ui/app.css?v=20261115-ds" />
   <link rel="stylesheet" href="/ui/room/room-style.css?v=20261115ds" />
 </head>
-<body data-theme="light">
+<body>
+  <a class="skip" href="#main" data-i18n>Skip to content</a>
   <header class="bp-header">
     <div class="bp-wrap bp-header-inner">
-      <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true">bp</span><span>Speech Translation</span></a>
+      <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
       <nav class="bp-nav" aria-label="Pages">
         <a href="/ui/live-speech/live.html" data-i18n>Live speech</a>
         <a href="/ui/listen/listen.html" aria-current="page" data-i18n>Presentation</a>
         <a href="/ui/room/room.html" data-i18n>Room</a>
+        <a href="/ui/models/models.html" data-i18n>Models</a>
       </nav>
       <div class="bp-actions">
+        <span class="lang-slot"></span>
         <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined" aria-hidden="true">dark_mode</span></button>
       </div>
     </div>
   </header>
 
-  <main class="bp-wrap bp-main">
+  <main id="main" class="bp-wrap bp-main">
     <h1 data-i18n>Presentation</h1>
     <p class="bp-sub" data-i18n>One presenter, many listeners. Each listener hears in their own language.</p>
 
@@ -74,12 +79,12 @@
           <h2 data-i18n>Listener link</h2>
         </div>
         <div class="field wide share-field">
-          <label data-i18n>Listener link</label>
+          <label for="presLink" data-i18n>Listener link</label>
           <div class="share-row">
             <input id="presLink" type="text" readonly spellcheck="false" />
             <button id="presCopyBtn" class="btn btn-primary" type="button" data-i18n>Copy link</button>
           </div>
-          <div id="presQr" class="room-qr" style="margin-top:var(--bp-s3);"></div>
+          <div id="presQr" class="room-qr"></div>
           <p class="hint" data-i18n>Each listener picks their own language and hears you translated. Scan the QR code or open the link.</p>
         </div>
       </div>
@@ -90,8 +95,7 @@
             <h2 id="listenersTitle" data-i18n>Listeners</h2>
             <span id="listenerCount" class="chip">0</span>
           </div>
-          <div id="listenerGrid" class="speaker-grid"></div>
-          <p id="noListeners" class="hint" data-i18n>No listeners connected yet.</p>
+          <p id="noListeners" class="hint" data-i18n>Listeners join via the link or QR code above.</p>
         </section>
 
         <section class="card wide" id="presCaptionsSection">
@@ -115,6 +119,8 @@
           <p id="presMicStatus" class="hint" data-i18n>Click start, then speak. Listeners hear you in their language.</p>
         </div>
       </section>
+    </section>
+
     <!-- ============ LISTENER SCREEN (auto-joined via ?room=) ============ -->
     <section id="listenScreen" class="hidden">
       <div class="room-header-bar">
@@ -123,14 +129,17 @@
           <span class="chip" id="listenLangChip"></span>
           <span id="listenConnStatus" class="conn-dot"><span class="dot"></span><span id="listenConnText">Connecting</span></span>
         </div>
-        <button id="listenLeaveBtn" class="btn btn-danger" type="button" data-i18n>Leave</button>
+        <div class="button-row">
+          <button id="listenAudioToggle" class="btn" type="button">Audio: On</button>
+          <button id="listenLeaveBtn" class="btn btn-danger" type="button" data-i18n>Leave</button>
+        </div>
       </div>
 
       <div class="card wide">
         <div class="card-head">
           <h2 data-i18n>Captions (your language)</h2>
-          <div class="field" style="width:14rem; display:inline-block; margin-left:1rem;">
-            <label data-i18n>Hear in</label>
+          <div class="field lang-field-compact">
+            <label for="listenOutLang" data-i18n>Hear in</label>
             <select id="listenOutLang"></select>
           </div>
         </div>
@@ -138,409 +147,473 @@
         <p id="noListenCaptions" class="hint" data-i18n>Waiting for speech…</p>
       </div>
 
-      <p class="hint" style="text-align:center; max-width:42rem; margin:1rem auto 0;">
-        <span data-i18n>Use headphones or earphones so the translated audio does not feed back into the microphone.</span>
+      <p class="hint listener-note" data-i18n>
+        Use headphones or earphones so the translated audio does not feed back into the microphone.
       </p>
     </section>
   </main>
 
-    const I18N = {
-      en: {
-        title: "Presentation", sub: "One presenter, many listeners. Each listener hears in their own language.",
-        presentation: "Presentation mode", yourName: "Your name", youSpeak: "You speak",
-        startPresentation: "Start presentation", endPresentation: "End presentation",
-        listenerLink: "Listener link", copyLink: "Copy link", listeners: "Listeners",
-        yourCaptions: "Your captions", yourMicrophone: "Your microphone",
-        startMicrophone: "Start microphone", stopMicrophone: "Stop microphone",
-        micHint: "Click start, then speak. Listeners hear you translated.",
-        noListeners: "No listeners connected yet.", noCaptions: "Speak and captions will appear here.",
-        connecting: "Connecting…", connected: "Connected", disconnected: "Disconnected",
-        you: "You", listeningIn: "Listening in", error: "Error", linkCopied: "Link copied.",
-        join: "Join a room", roomCode: "Room code", yourName: "Your name", yourLang: "Your language",
-        createRoom: "Create room", joinRoom: "Join room",
-        captions: "Captions (your language)", waiting: "Waiting for speech…",
-        hearIn: "Hear in", useHeadphones: "Use headphones or earphones so the translated audio does not feed back into the microphone.",
-      },
-      de: {
-        title: "Präsentation", sub: "Ein Redner, viele Zuhörer. Jeder hört in seiner eigenen Sprache.",
-        presentation: "Präsentationsmodus", yourName: "Ihr Name", youSpeak: "Sie sprechen",
-        startPresentation: "Präsentation starten", endPresentation: "Präsentation beenden",
-        listenerLink: "Zuhörer-Link", copyLink: "Link kopieren", listeners: "Zuhörer",
-        yourCaptions: "Ihre Untertitel", yourMicrophone: "Ihr Mikrofon",
-        startMicrophone: "Mikrofon starten", stopMicrophone: "Mikrofon stoppen",
-        micHint: "Klicken Sie auf Start, dann sprechen Sie. Zuhörer hören Sie übersetzt.",
-        noListeners: "Noch keine Zuhörer verbunden.", noCaptions: "Sprechen Sie, Untertitel erscheinen hier.",
-        connecting: "Verbindung…", connected: "Verbunden", disconnected: "Getrennt",
-        you: "Sie", listeningIn: "Hören auf", error: "Fehler", linkCopied: "Link kopiert.",
-        join: "Raum beitreten", roomCode: "Raumcode", yourName: "Ihr Name", yourLang: "Ihre Sprache",
-        createRoom: "Raum erstellen", joinRoom: "Raum beitreten",
-        captions: "Untertitel (Ihre Sprache)", waiting: "Warten auf Sprache…",
-        hearIn: "Hören in", useHeadphones: "Bitte Kopfhörer oder Ohrhörer verwenden, damit das übersetzte Audio nicht zurück ins Mikrofon gelangt.",
-      },
-      sk: {
-        title: "Prezentácia", sub: "Jeden rozprácač, mnoho počuťateľov. Každý počúva vlastným jazykom.",
-        presentation: "Režim prezentácie", yourName: "Vaše meno", youSpeak: "Rozprávate",
-        startPresentation: "Spustiť prezentáciu", endPresentation: "Ukončiť prezentáciu",
-        listenerLink: "Odkaz pre počuťateľov", copyLink: "Kopírovať odkaz", listeners: "Počuťatelia",
-        yourCaptions: "Vaše titulky", yourMicrophone: "Váš mikrofon",
-        startMicrophone: "Spustiť mikrofon", stopMicrophone: "Zastaviť mikrofon",
-        micHint: "Kliknite na start, potom rozprávajte. Počuťatelia v počujú preloženého.",
-        noListeners: "Ešte žiadni počuťateľia pripojení.", noCaptions: "Rozprávajte, titulky sa zobrazia.",
-        connecting: "Pripojovanie…", connected: "Pripojené", disconnected: "Odpojené",
-        you: "Vy", listeningIn: "Počúva v", error: "Chyba", linkCopied: "Odkaz skopírovaný.",
-        join: "Prípojiť sa do miestnosti", roomCode: "Kód miestnosti", yourName: "Vaše meno", yourLang: "Váš jazyk",
-        createRoom: "Vytvoriť miestnosť", joinRoom: "Prípojiť sa",
-        captions: "Titulky (váš jazyk)", waiting: "Čakanie na reč…",
-        hearIn: "Počúvať v", useHeadphones: "Používajte slúchadlá, aby preložený audio nešiel späť do mikrofonu.",
-      },
-      cs: {
-        title: "Prezentace", sub: "Jeden mluvčí, mnoho posluchačů. Každý slyší svým jazykem.",
-        presentation: "Režim prezentace", yourName: "Vaše jméno", youSpeak: "Mluvíte",
-        startPresentation: "Spustit prezentaci", endPresentation: "Ukončit prezentaci",
-        listenerLink: "Odkaz pro posluchače", copyLink: "Kopírovat odkaz", listeners: "Posluchači",
-        yourCaptions: "Vaše titulky", yourMicrophone: "Váš mikrofon",
-        startMicrophone: "Spustit mikrofon", stopMicrophone: "Zastavit mikrofon",
-        micHint: "Klikněte na start, pak mluvte. Posluchači vás uslyší přeloženého.",
-        noListeners: "Zatím žádní posluchači připojeni.", noCaptions: "Mluvte, titulky se objeví.",
-        connecting: "Připojování…", connected: "Připojeno", disconnected: "Odpojeno",
-        you: "Vy", listeningIn: "Slyší v", error: "Chyba", linkCopied: "Odkaz zkopírován.",
-        join: "Připojit se do místnosti", roomCode: "Kód místnosti", yourName: "Vaše jméno", yourLang: "Váš jazyk",
-        createRoom: "Vytvořit místnost", joinRoom: "Připojit se",
-        captions: "Titulky (váš jazyk)", waiting: "Čekání na řeč…",
-        hearIn: "Slyšet v", useHeadphones: "Používejte sluchátka, aby přeložený zvuk nešel zpět do mikrofonu.",
-      },
-      fr: {
-        title: "Présentation", sub: "Un orateur, plusieurs auditeurs. Chacun entend dans sa propre langue.",
-        presentation: "Mode présentation", yourName: "Votre nom", youSpeak: "Vous parlez",
-        startPresentation: "Commencer la présentation", endPresentation: "Terminer la présentation",
-        listenerLink: "Lien auditeurs", copyLink: "Copier le lien", listeners: "Auditeurs",
-        yourCaptions: "Vos sous-titres", yourMicrophone: "Votre microphone",
-        startMicrophone: "Démarrer le micro", stopMicrophone: "Arrêter le micro",
-        micHint: "Cliquez sur démarrer, puis parlez. Les auditeurs vous entendent traduit.",
-        noListeners: "Aucun auditeur connecté pour l'instant.", noCaptions: "Parlez, les sous-titres apparaîtront.",
-        connecting: "Connexion…", connected: "Connecté", disconnected: "Déconnecté",
-        you: "Vous", listeningIn: "Écoute en", error: "Erreur", linkCopied: "Lien copié.",
-        join: "Rejoindre une salle", roomCode: "Code de salle", yourName: "Votre nom", yourLang: "Votre langue",
-        createRoom: "Créer une salle", joinRoom: "Rejoindre la salle",
-        captions: "Sous-titres (votre langue)", waiting: "En attente de parole…",
-        hearIn: "Entendre en", useHeadphones: "Utilisez un casque ou des écouteurs afin que l'audio traduit ne retourne pas dans le micro.",
-      },
-    };
-
-    let currentLocale = 'en';
-    function t(key) {
-      const d = I18N[currentLocale] || I18N.en;
-      const v = d[key];
-      return typeof v === 'function' ? v : (v || key);
-    }
-
-    const $ = id => document.getElementById(id);
-
-    /* ---------- presenter state ---------- */
-    let presName = '', presLang = 'en', presRoom = '', presId = null;
-    let presWS = null, presConnected = false, presMicOn = false;
-    let presMicStream = null, presMicProcessor = null, presMicLevel = 0;
-    let listeners = {};
-    let presCaptions = [];
-
-    /* ---------- listener state ---------- */
-    let lisName = 'Guest', lisLang = 'en', lisRoom = '', lisOutLang = 'en';
-    let lisWS = null, lisConnected = false;
-    let lisAudioCtx = null;
-    let lisCaptions = [];
-
-    function applyLocale() {
-      const onListen = !$('listenScreen').classList.contains('hidden');
-      if ($('presScreen') && !$('presScreen').classList.contains('hidden')) {
-        $('presScreen').querySelector('h2').textContent = t('presentation');
-        $('presName').placeholder = t('yourName');
-        $('presLang').placeholder = t('youSpeak');
-        $('startPresBtn').textContent = t('startPresentation');
-        $('presLeaveBtn').textContent = t('endPresentation');
-        $('presMicBtn').textContent = presMicOn ? t('stopMicrophone') : t('startMicrophone');
-        $('presMicStatus').textContent = t('micHint');
-        $('presConnText').textContent = presConnected ? t('connected') : t('connecting');
-        const noL = $('noListeners'); if (noL) noL.textContent = t('noListeners');
-        const noC = $('noPresCaptions'); if (noC && !$('presCaptions').hasChildNodes()) noC.textContent = t('noCaptions');
-        [...$('presLang').options].forEach(o => {
-          const map = { en: 'English', de: 'Deutsch', sk: 'Slovenčina', cs: 'Čeština', fr: 'Français' };
-          o.textContent = map[o.value] || o.textContent;
-        });
-      }
-      if (onListen) {
-        $('listenConnText').textContent = lisConnected ? t('connected') : t('connecting');
-        const sel = $('listenOutLang');
-        if (sel.options.length === 0) {
-          const langs = { en: 'English', de: 'Deutsch', sk: 'Slovenčina', cs: 'Čeština', fr: 'Français' };
-          Object.entries(langs).forEach(([v, lab]) => {
-            const o = document.createElement('option'); o.value = v; o.textContent = lab;
-            if (v === lisOutLang) o.selected = true;
-            sel.appendChild(o);
-          });
+  <script src="/ui/theme-toggle.js"></script>
+  <script src="/ui/i18n/i18n.js"></script>
+  <script>
+    (function () {
+      const I18N = {
+        en: {
+          presentation: "Presentation mode", yourName: "Your name", youSpeak: "You speak",
+          startPresentation: "Start presentation", endPresentation: "End presentation",
+          startMicrophone: "Start microphone", stopMicrophone: "Stop microphone",
+          micHint: "Click start, then speak. Listeners hear you translated.",
+          noListeners: "Listeners join via the link or QR code above.", noCaptions: "Speak and captions will appear here.",
+          connecting: "Connecting…", connected: "Connected", disconnected: "Disconnected",
+          you: "You", linkCopied: "Link copied.", waiting: "Waiting for speech…"
+        },
+        de: {
+          presentation: "Präsentationsmodus", yourName: "Ihr Name", youSpeak: "Sie sprechen",
+          startPresentation: "Präsentation starten", endPresentation: "Präsentation beenden",
+          startMicrophone: "Mikrofon starten", stopMicrophone: "Mikrofon stoppen",
+          micHint: "Klicken Sie auf Start, dann sprechen Sie. Zuhörer hören Sie übersetzt.",
+          noListeners: "Zuhörer treten über den Link oder QR-Code bei.", noCaptions: "Sprechen Sie, Untertitel erscheinen hier.",
+          connecting: "Verbindung…", connected: "Verbunden", disconnected: "Getrennt",
+          you: "Sie", linkCopied: "Link kopiert.", waiting: "Warten auf Sprache…"
+        },
+        sk: {
+          presentation: "Režim prezentácie", yourName: "Vaše meno", youSpeak: "Rozprávate",
+          startPresentation: "Spustiť prezentáciu", endPresentation: "Ukončiť prezentáciu",
+          startMicrophone: "Spustiť mikrofón", stopMicrophone: "Zastaviť mikrofón",
+          micHint: "Kliknite na štart a rozprávajte. Poslucháči vás počujú preložených.",
+          noListeners: "Poslucháči sa pripoja cez odkaz alebo QR kód vyššie.", noCaptions: "Rozprávajte, titulky sa zobrazia.",
+          connecting: "Pripája sa…", connected: "Pripojené", disconnected: "Odpojené",
+          you: "Vy", linkCopied: "Odkaz skopírovaný.", waiting: "Čakanie na reč…"
+        },
+        cs: {
+          presentation: "Režim prezentace", yourName: "Vaše jméno", youSpeak: "Mluvíte",
+          startPresentation: "Spustit prezentaci", endPresentation: "Ukončit prezentaci",
+          startMicrophone: "Spustit mikrofon", stopMicrophone: "Zastavit mikrofon",
+          micHint: "Klikněte na start, pak mluvte. Posluchači vás uslyší přeloženě.",
+          noListeners: "Posluchači se připojí přes odkaz nebo QR kód výše.", noCaptions: "Mluvte, titulky se objeví.",
+          connecting: "Připojování…", connected: "Připojeno", disconnected: "Odpojeno",
+          you: "Vy", linkCopied: "Odkaz zkopírován.", waiting: "Čekání na řeč…"
+        },
+        fr: {
+          presentation: "Mode présentation", yourName: "Votre nom", youSpeak: "Vous parlez",
+          startPresentation: "Commencer la présentation", endPresentation: "Terminer la présentation",
+          startMicrophone: "Démarrer le micro", stopMicrophone: "Arrêter le micro",
+          micHint: "Cliquez sur démarrer, puis parlez. Les auditeurs vous entendent traduit.",
+          noListeners: "Les auditeurs rejoignent via le lien ou le QR code ci-dessus.", noCaptions: "Parlez, les sous-titres apparaîtront.",
+          connecting: "Connexion…", connected: "Connecté", disconnected: "Déconnecté",
+          you: "Vous", linkCopied: "Lien copié.", waiting: "En attente de parole…"
         }
-        $('listenOutLang').value = lisOutLang;
-        const noC = $('noListenCaptions'); if (noC && !$('listenCaptions').hasChildNodes()) noC.textContent = t('waiting');
+      };
+
+      const LANG_LABELS = { en: 'English', de: 'Deutsch', sk: 'Slovenčina', cs: 'Čeština', fr: 'Français' };
+      const $ = id => document.getElementById(id);
+
+      let currentLocale = 'en';
+      function t(key) {
+        const d = I18N[currentLocale] || I18N.en;
+        return d[key] || I18N.en[key] || key;
       }
-    }
 
-    function randomCode() { return Math.random().toString(36).substring(2, 8).toUpperCase(); }
-    function currentPageUrl(room) {
-      return `${location.protocol}//${location.host}/ui/listen/listen.html?room=${encodeURIComponent(room)}`;
-    }
-    function roomParam() {
-      const m = location.search.match(/[?&]room=([^&]+)/);
-      return m ? decodeURIComponent(m[1]) : '';
-    }
+      let presName = '', presLang = 'en', presRoom = '', presId = null;
+      let presWS = null, presConnected = false, presMicOn = false;
+      let presMicStream = null, presMicProcessor = null, presAudioCtx = null;
+      let presCaptions = [];
 
-    /* ---------- presenter ---------- */
-    $('startPresBtn').onclick = async () => {
-      presName = $('presName').value.trim() || 'Presenter';
-      presLang = $('presLang').value;
-      presRoom = randomCode();
-      $('presStatus').textContent = '';
-      await connectWs();
-    };
+      let lisRoom = '', lisOutLang = 'en';
+      let lisWS = null, lisConnected = false, lisAudioEnabled = true;
+      let lisAudioCtx = null;
+      let lisCaptions = [];
 
-    async function connectWs() {
-      try {
+      async function getGuestToken() {
+        const existing = localStorage.getItem('userToken') || localStorage.getItem('bp_token');
+        if (existing) return existing;
         const r = await fetch('/api/guest', { method: 'POST' });
+        if (!r.ok) throw new Error('auth failed');
         const d = await r.json();
         const tk = d.token || d.access_token;
-        if (!tk) { $('presStatus').textContent = 'Could not authenticate.'; return; }
-      } catch (e) {
-        $('presStatus').textContent = 'Could not authenticate.'; return;
-      }
-      const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${scheme}//${location.host}/ws/listen?room=${encodeURIComponent(presRoom)}&lang=${encodeURIComponent(presLang)}&name=${encodeURIComponent(presName)}&token=${encodeURIComponent(tk)}`;
-      presWS = new WebSocket(url);
-      presWS.binaryType = 'arraybuffer';
-      $('presConnText').textContent = 'Connecting…';
-
-      presWS.onopen = () => {
-        presConnected = true;
-        $('presConnText').textContent = 'Connected';
-        presWS.send(JSON.stringify({ type: 'join', role: 'speaker', name: presName, source_lang: presLang }));
-        $('presScreen').classList.remove('hidden');
-        $('joinScreen').classList.add('hidden');
-        $('presCodeChip').textContent = presRoom;
-        $('presLangChip').textContent = presLang.toUpperCase();
-        $('presLink').value = currentPageUrl(presRoom);
-        $('presQr').innerHTML = '<img src="'+qrSvg(currentPageUrl(presRoom),180)+'" alt="QR code for listeners">';
-        $('presMicControls').classList.remove('hidden');
-      };
-      presWS.onclose = () => { presConnected = false; presWS = null; $('presConnText').textContent = 'Disconnected'; };
-      presWS.onerror = () => { $('presConnText').textContent = 'Disconnected'; };
-      presWS.onmessage = ev => {
-        if (typeof ev.data !== 'string') return;
-        const m = JSON.parse(ev.data);
-        switch (m.type) {
-          case 'joined':
-            presId = m.session_id;
-            break;
-          case 'room_caption':
-            presCaptions.unshift({ speaker: m.speaker || 'Presenter', text: m.translated || m.source, lang: m.lang, time: m.time });
-            if (presCaptions.length > 60) presCaptions.pop();
-            renderPresCaptions(); break;
-          case 'error':
-            $('presStatus').textContent = m.message; break;
+        if (tk) {
+          try {
+            localStorage.setItem('userToken', tk);
+            localStorage.setItem('bp_token', tk);
+          } catch (_) {}
         }
+        return tk;
+      }
+
+      function applyLocale() {
+        const onListen = !$('listenScreen').classList.contains('hidden');
+        if ($('presScreen') && !$('presScreen').classList.contains('hidden')) {
+          $('presLeaveBtn').textContent = t('endPresentation');
+          $('presMicBtn').textContent = presMicOn ? t('stopMicrophone') : t('startMicrophone');
+          $('presMicStatus').textContent = t('micHint');
+          $('presConnText').textContent = presConnected ? t('connected') : t('connecting');
+          $('presConnStatus').classList.toggle('connected', presConnected);
+          const noL = $('noListeners');
+          if (noL) noL.textContent = t('noListeners');
+          const noC = $('noPresCaptions');
+          if (noC && $('presCaptions').children.length === 0) noC.textContent = t('noCaptions');
+        }
+        if (onListen) {
+          $('listenConnText').textContent = lisConnected ? t('connected') : t('connecting');
+          $('listenConnStatus').classList.toggle('connected', lisConnected);
+          const sel = $('listenOutLang');
+          if (sel.options.length === 0) {
+            Object.entries(LANG_LABELS).forEach(([v, lab]) => {
+              const o = document.createElement('option');
+              o.value = v;
+              o.textContent = lab;
+              if (v === lisOutLang) o.selected = true;
+              sel.appendChild(o);
+            });
+          }
+          $('listenOutLang').value = lisOutLang;
+          const noC = $('noListenCaptions');
+          if (noC && $('listenCaptions').children.length === 0) noC.textContent = t('waiting');
+        }
+      }
+
+      function randomCode() { return Math.random().toString(36).substring(2, 8).toUpperCase(); }
+      function currentPageUrl(room) {
+        return `${location.protocol}//${location.host}/ui/listen/listen.html?room=${encodeURIComponent(room)}`;
+      }
+      function getQueryParam(name) {
+        return new URLSearchParams(location.search).get(name) || '';
+      }
+
+      /* ---------- presenter ---------- */
+      $('startPresBtn').onclick = async () => {
+        presName = $('presName').value.trim() || 'Presenter';
+        presLang = $('presLang').value;
+        currentLocale = presLang;
+        $('presStatus').textContent = '';
+        await connectWs();
       };
-    }
 
-    $('presCopyBtn').onclick = async () => {
-      const el = $('presLink');
-      await navigator.clipboard.writeText(el.value);
-      const old = $('presCopyBtn').textContent;
-      $('presCopyBtn').textContent = t('linkCopied');
-      setTimeout(() => { $('presCopyBtn').textContent = old; }, 1500);
-    };
+      async function connectWs() {
+        let tk = '';
+        try {
+          tk = await getGuestToken();
+          if (!tk) { $('presStatus').textContent = 'Could not authenticate.'; return; }
+          const roomRes = await fetch('/api/room', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${tk}` }
+          });
+          if (roomRes.ok) {
+            const created = await roomRes.json();
+            presRoom = created.room_id || randomCode();
+          } else {
+            presRoom = randomCode();
+          }
+        } catch (e) {
+          $('presStatus').textContent = 'Could not start presentation session.';
+          return;
+        }
+        const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const url = `${scheme}//${location.host}/ws/listen?role=speaker&room=${encodeURIComponent(presRoom)}&lang=${encodeURIComponent(presLang)}&name=${encodeURIComponent(presName)}&token=${encodeURIComponent(tk)}`;
+        presWS = new WebSocket(url);
+        presWS.binaryType = 'arraybuffer';
+        $('presConnText').textContent = t('connecting');
 
-    $('presLeaveBtn').onclick = () => {
-      if (presWS) presWS.close();
-      location.reload();
-    };
-
-    /* mic */
-    $('presMicBtn').onclick = async () => {
-      if (presMicOn) { stopPresMic(); return; }
-      try {
-        presMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const ac = new (window.AudioContext || window.webkitAudioContext)();
-        const src = ac.createMediaStreamSource(presMicStream);
-        const proc = ac.createScriptProcessor(4096, 1, 1);
-        proc.onaudioprocess = e => {
-          const data = e.inputBuffer.getChannelData(0);
-          let rms = 0; for (let i = 0; i < data.length; i++) rms += data[i] * data[i];
-          rms = Math.sqrt(rms / data.length);
-          presMicLevel = rms;
-          updatePresMicMeter(rms);
-          if (presWS && presWS.readyState === WebSocket.OPEN && presMicOn) {
-            presWS.send(e.inputBuffer.getChannelData(0));
+        presWS.onopen = async () => {
+          presConnected = true;
+          $('presConnText').textContent = t('connected');
+          $('presConnStatus').classList.add('connected');
+          presWS.send(JSON.stringify({ type: 'join', role: 'speaker', name: presName, source_lang: presLang }));
+          $('presScreen').classList.remove('hidden');
+          $('joinScreen').classList.add('hidden');
+          $('presCodeChip').textContent = presRoom;
+          $('presLangChip').textContent = presLang.toUpperCase();
+          const listenUrl = currentPageUrl(presRoom);
+          $('presLink').value = listenUrl;
+          try {
+            const qrRes = await fetch(`/api/room/${encodeURIComponent(presRoom)}/qr`, {
+              headers: { Authorization: `Bearer ${tk}` }
+            });
+            if (qrRes.ok) {
+              const svg = await qrRes.text();
+              $('presQr').innerHTML = `<img src="data:image/svg+xml;utf8,${encodeURIComponent(svg)}" alt="QR code for listeners" />`;
+            } else {
+              $('presQr').innerHTML = `<img src="${qrSvg(listenUrl, 160)}" alt="QR code for listeners" />`;
+            }
+          } catch (_) {
+            $('presQr').innerHTML = `<img src="${qrSvg(listenUrl, 160)}" alt="QR code for listeners" />`;
+          }
+          $('presMicControls').classList.remove('hidden');
+          applyLocale();
+        };
+        presWS.onclose = () => {
+          presConnected = false;
+          presWS = null;
+          $('presConnText').textContent = t('disconnected');
+          $('presConnStatus').classList.remove('connected');
+        };
+        presWS.onerror = () => {
+          $('presConnText').textContent = t('disconnected');
+          $('presConnStatus').classList.remove('connected');
+        };
+        presWS.onmessage = ev => {
+          if (typeof ev.data !== 'string') return;
+          const m = JSON.parse(ev.data);
+          switch (m.type) {
+            case 'joined':
+              presId = m.session_id;
+              if (typeof m.listeners === 'number') $('listenerCount').textContent = String(m.listeners);
+              break;
+            case 'room_caption':
+              if (typeof m.listeners === 'number') $('listenerCount').textContent = String(m.listeners);
+              presCaptions.unshift({ speaker: m.speaker || presName, text: m.translated || m.source, lang: m.lang || presLang, time: m.time });
+              if (presCaptions.length > 60) presCaptions.pop();
+              renderPresCaptions();
+              break;
+            case 'error':
+              $('presStatus').textContent = m.message;
+              break;
           }
         };
-        proc.connect(ac.destination);
-        presMicProcessor = proc;
-        presMicOn = true;
-        $('presMicBtn').textContent = t('stopMicrophone');
-        $('presMicBtn').classList.add('btn-danger');
-        $('presMicStatus').textContent = t('you') + ' ' + 'speaking';
-      } catch (e) {
-        $('presMicStatus').textContent = 'Mic access denied: ' + e.message;
       }
-    };
 
-    function stopPresMic() {
-      presMicOn = false;
-      if (presMicProcessor) { presMicProcessor.disconnect(); presMicProcessor = null; }
-      if (presMicStream) { presMicStream.getTracks().forEach(t => t.stop()); presMicStream = null; }
-      $('presMicBtn').textContent = t('startMicrophone');
-      $('presMicBtn').classList.remove('btn-danger');
-      $('presMicStatus').textContent = t('micHint');
-      updatePresMicMeter(0);
-    }
-
-    function updatePresMicMeter(level) {
-      const bar = $('presMicMeterBar');
-      if (!bar) return;
-      const pct = Math.min(100, level * 400);
-      bar.style.width = pct + '%';
-      bar.className = 'mic-meter-bar' + (pct > 40 ? ' active' : '');
-    }
-
-    function renderPresCaptions() {
-      const box = $('presCaptions');
-      box.innerHTML = '';
-      if (presCaptions.length === 0) { $('noPresCaptions').classList.remove('hidden'); } else { $('noPresCaptions').classList.add('hidden'); }
-      presCaptions.forEach(c => {
-        const card = document.createElement('div');
-        card.className = 'caption-card';
-        card.innerHTML = `
-          <div class="caption-head"><span class="caption-who">${escapeHtml(c.speaker)}</span><span class="caption-lang">${escapeHtml(c.lang.toUpperCase())}</span></div>
-          <div class="caption-text">${escapeHtml(c.text)}</div>
-        `;
-        box.appendChild(card);
-      });
-      box.scrollTop = box.scrollHeight;
-    }
-
-    /* ---------- listener ---------- */
-    async function connectListener() {
-      try {
-        const r = await fetch('/api/guest', { method: 'POST' });
-        const d = await r.json();
-        const tk = d.token || d.access_token;
-        if (!tk) { $('listenConnText').textContent = 'Could not authenticate.'; return; }
-      } catch (e) {
-        $('listenConnText').textContent = 'Could not authenticate.'; return;
-      }
-      const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      lisWS = new WebSocket(url);
-      lisWS.binaryType = 'arraybuffer';
-      $('listenConnText').textContent = 'Connecting…';
-
-      lisWS.onopen = () => {
-        lisConnected = true;
-        $('listenConnText').textContent = 'Connected';
-        $('listenScreen').classList.remove('hidden');
-        $('joinScreen').classList.add('hidden');
-        $('listenRoomChip').textContent = lisRoom;
-        $('listenLangChip').textContent = lisOutLang.toUpperCase();
-        lisWS.send(JSON.stringify({ type: 'join', role: 'listener', name: lisName, target_lang: lisOutLang }));
+      $('presCopyBtn').onclick = async () => {
+        const el = $('presLink');
+        try {
+          await navigator.clipboard.writeText(el.value);
+          const old = $('presCopyBtn').textContent;
+          $('presCopyBtn').textContent = t('linkCopied');
+          setTimeout(() => { $('presCopyBtn').textContent = old; }, 1500);
+        } catch (_) {}
       };
-      lisWS.onclose = () => { lisConnected = false; lisWS = null; $('listenConnText').textContent = 'Disconnected'; };
-      lisWS.onerror = () => { $('listenConnText').textContent = 'Disconnected'; };
-      lisWS.onmessage = ev => {
-        if (typeof ev.data !== 'string') return;
-        const m = JSON.parse(ev.data);
-        switch (m.type) {
-          case 'room_caption': {
-            if (m.lang === lisOutLang) {
-              lisCaptions.unshift({ speaker: m.speaker || 'Presenter', text: m.translated || m.source, lang: m.lang, time: m.time });
-              if (lisCaptions.length > 60) lisCaptions.pop();
-              renderListenCaptions();
+
+      $('presLeaveBtn').onclick = () => {
+        stopPresMic();
+        if (presWS) presWS.close();
+        location.reload();
+      };
+
+      /* mic */
+      $('presMicBtn').onclick = async () => {
+        if (presMicOn) { stopPresMic(); return; }
+        try {
+          presMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          presAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+          const src = presAudioCtx.createMediaStreamSource(presMicStream);
+          const proc = presAudioCtx.createScriptProcessor(4096, 1, 1);
+          const silent = presAudioCtx.createGain();
+          silent.gain.value = 0;
+          proc.onaudioprocess = e => {
+            const data = e.inputBuffer.getChannelData(0);
+            let rms = 0;
+            for (let i = 0; i < data.length; i++) rms += data[i] * data[i];
+            rms = Math.sqrt(rms / data.length);
+            updatePresMicMeter(rms);
+            if (presWS && presWS.readyState === WebSocket.OPEN && presMicOn) {
+              presWS.send(data.slice().buffer);
             }
-            break;
-          }
-          case 'error':
-            $('listenConnText').textContent = m.message; break;
+          };
+          src.connect(proc);
+          proc.connect(silent);
+          silent.connect(presAudioCtx.destination);
+          presMicProcessor = proc;
+          presMicOn = true;
+          $('presMicBtn').textContent = t('stopMicrophone');
+          $('presMicBtn').classList.add('btn-danger');
+          $('presMicStatus').textContent = t('you') + ' — live';
+        } catch (e) {
+          $('presMicStatus').textContent = 'Mic access denied: ' + e.message;
         }
       };
-    }
 
-    function playAudio(bytes) {
-      if (!lisAudioCtx) lisAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      lisAudioCtx.decodeAudioData(bytes.buffer).then(a => {
-        const s = lisAudioCtx.createBufferSource();
-        s.buffer = a;
-        s.connect(lisAudioCtx.destination);
-        s.start();
-      }).catch(err => console.warn('audio decode error', err));
-    }
+      function stopPresMic() {
+        presMicOn = false;
+        if (presMicProcessor) { presMicProcessor.disconnect(); presMicProcessor = null; }
+        if (presAudioCtx) { presAudioCtx.close().catch(() => {}); presAudioCtx = null; }
+        if (presMicStream) { presMicStream.getTracks().forEach(tr => tr.stop()); presMicStream = null; }
+        $('presMicBtn').textContent = t('startMicrophone');
+        $('presMicBtn').classList.remove('btn-danger');
+        $('presMicStatus').textContent = t('micHint');
+        updatePresMicMeter(0);
+      }
 
-    function renderListenCaptions() {
-      const box = $('listenCaptions');
-      box.innerHTML = '';
-      if (lisCaptions.length === 0) { $('noListenCaptions').classList.remove('hidden'); } else { $('noListenCaptions').classList.add('hidden'); }
-      lisCaptions.forEach(c => {
-        const card = document.createElement('div');
-        card.className = 'caption-card';
-        card.innerHTML = `
-          <div class="caption-head"><span class="caption-who">${escapeHtml(c.speaker)}</span><span class="caption-lang">${escapeHtml(c.lang.toUpperCase())}</span></div>
-          <div class="caption-text">${escapeHtml(c.text)}</div>
-        `;
-        box.appendChild(card);
+      function updatePresMicMeter(level) {
+        const bar = $('presMicMeterBar');
+        if (!bar) return;
+        const pct = Math.min(100, level * 400);
+        bar.style.width = pct + '%';
+        bar.className = 'mic-meter-bar' + (pct > 40 ? ' active' : '');
+      }
+
+      function renderPresCaptions() {
+        const box = $('presCaptions');
+        box.innerHTML = '';
+        $('noPresCaptions').classList.toggle('hidden', presCaptions.length > 0);
+        presCaptions.forEach(c => {
+          const card = document.createElement('div');
+          card.className = 'caption-card';
+          card.innerHTML = `
+            <div class="caption-head"><span class="caption-who">${escapeHtml(c.speaker)}</span><span class="caption-lang">${escapeHtml((c.lang || 'en').toUpperCase())}</span></div>
+            <div class="caption-text">${escapeHtml(c.text)}</div>
+          `;
+          box.appendChild(card);
+        });
+      }
+
+      /* ---------- listener ---------- */
+      async function connectListener() {
+        let tk = '';
+        try {
+          tk = await getGuestToken();
+          if (!tk) { $('listenConnText').textContent = 'Could not authenticate.'; return; }
+        } catch (e) {
+          $('listenConnText').textContent = 'Could not authenticate.';
+          return;
+        }
+        const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const url = `${scheme}//${location.host}/ws/listen?room=${encodeURIComponent(lisRoom)}&lang=${encodeURIComponent(lisOutLang)}&token=${encodeURIComponent(tk)}`;
+        lisWS = new WebSocket(url);
+        lisWS.binaryType = 'arraybuffer';
+        $('listenConnText').textContent = t('connecting');
+
+        lisWS.onopen = () => {
+          lisConnected = true;
+          $('listenConnText').textContent = t('connected');
+          $('listenConnStatus').classList.add('connected');
+          $('listenScreen').classList.remove('hidden');
+          $('joinScreen').classList.add('hidden');
+          $('listenRoomChip').textContent = lisRoom;
+          $('listenLangChip').textContent = lisOutLang.toUpperCase();
+        };
+        lisWS.onclose = () => {
+          lisConnected = false;
+          lisWS = null;
+          $('listenConnText').textContent = t('disconnected');
+          $('listenConnStatus').classList.remove('connected');
+        };
+        lisWS.onerror = () => {
+          $('listenConnText').textContent = t('disconnected');
+          $('listenConnStatus').classList.remove('connected');
+        };
+        lisWS.onmessage = ev => {
+          if (ev.data instanceof ArrayBuffer) {
+            if (lisAudioEnabled) playAudio(new Uint8Array(ev.data));
+            return;
+          }
+          if (typeof ev.data !== 'string') return;
+          const m = JSON.parse(ev.data);
+          switch (m.type) {
+            case 'room_caption':
+              if (!m.lang || m.lang === lisOutLang) {
+                lisCaptions.unshift({ speaker: m.speaker || 'Presenter', text: m.translated || m.source, lang: m.lang || lisOutLang, time: m.time });
+                if (lisCaptions.length > 60) lisCaptions.pop();
+                renderListenCaptions();
+              }
+              break;
+            case 'error':
+              $('listenConnText').textContent = m.message;
+              break;
+          }
+        };
+      }
+
+      function playAudio(bytes) {
+        try {
+          if (!lisAudioCtx) lisAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (lisAudioCtx.state === 'suspended') lisAudioCtx.resume().catch(() => {});
+          const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+          lisAudioCtx.decodeAudioData(copy).then(a => {
+            const s = lisAudioCtx.createBufferSource();
+            s.buffer = a;
+            s.connect(lisAudioCtx.destination);
+            s.start();
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
+      function renderListenCaptions() {
+        const box = $('listenCaptions');
+        box.innerHTML = '';
+        $('noListenCaptions').classList.toggle('hidden', lisCaptions.length > 0);
+        lisCaptions.forEach(c => {
+          const card = document.createElement('div');
+          card.className = 'caption-card mine-lang';
+          card.innerHTML = `
+            <div class="caption-head"><span class="caption-who">${escapeHtml(c.speaker)}</span><span class="caption-lang">${escapeHtml((c.lang || lisOutLang).toUpperCase())}</span></div>
+            <div class="caption-text">${escapeHtml(c.text)}</div>
+          `;
+          box.appendChild(card);
+        });
+      }
+
+      function qrSvg(text, size) {
+        size = size || 160;
+        const n = 25;
+        const mod = new Uint8Array(n * n);
+        const fp = (x, y) => {
+          for (let i = 0; i < 7; i++) {
+            for (let j = 0; j < 7; j++) {
+              const v = (i === 0 || i === 6 || j === 0 || j === 6 || (i > 1 && i < 5 && j > 1 && j < 5)) ? 1 : 0;
+              mod[((y + i) * n) + (x + j)] = v;
+            }
+          }
+        };
+        fp(0, 0); fp(n - 7, 0); fp(0, n - 7);
+        const data = new TextEncoder().encode(text);
+        let bi = 0;
+        for (let y = 0; y < n; y++) {
+          for (let x = 0; x < n; x++) {
+            if (mod[y * n + x] === 0) {
+              const bit = (bi < data.length) ? ((data[bi] >> (7 - (bi % 8))) & 1) : 0;
+              mod[y * n + x] = bit;
+              bi++;
+            }
+          }
+        }
+        let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${n} ${n}"><rect width="${n}" height="${n}" fill="#fff"/><g fill="#000">`;
+        for (let y = 0; y < n; y++) {
+          for (let x = 0; x < n; x++) {
+            if (mod[y * n + x]) svg += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+          }
+        }
+        svg += '</g></svg>';
+        return 'data:image/svg+xml;base64,' + btoa(svg);
+      }
+
+      $('listenAudioToggle').onclick = () => {
+        lisAudioEnabled = !lisAudioEnabled;
+        $('listenAudioToggle').textContent = lisAudioEnabled ? 'Audio: On' : 'Audio: Muted';
+      };
+
+      $('listenLeaveBtn').onclick = () => {
+        if (lisWS) lisWS.close();
+        location.href = '/ui/listen/listen.html';
+      };
+
+      $('listenOutLang').addEventListener('change', () => {
+        lisOutLang = $('listenOutLang').value;
+        $('listenLangChip').textContent = lisOutLang.toUpperCase();
+        if (lisWS && lisWS.readyState === WebSocket.OPEN) {
+          lisWS.send(JSON.stringify({ type: 'set_lang', lang: lisOutLang }));
+        }
       });
-      box.scrollTop = box.scrollHeight;
-    }
 
-    /* ---------- minimal QR code (no external deps) ---------- */
-    function qrSvg(text, size) {
-      size = size || 160;
-      const n = 25;
-      const mod = new Uint8Array(n*n);
-      const fp = (x,y)=>{ for(let i=0;i<7;i++){ for(let j=0;j<7;j++){ const v=(i===0||i===6||j===0||j===6||(i>1&&i<5&&j>1&&j<5))?1:0; mod[((y+i)*n)+(x+j)]=v; } } };
-      fp(0,0); fp(n-7,0); fp(0,n-7);
-      const data = new TextEncoder().encode(text);
-      let bi=0;
-      for(let y=0;y<n;y++){ for(let x=0;x<n;x++){ if(mod[y*n+x]===0){ const bit=(bi<data.length)?((data[bi]>>(7-(bi%8)))&1):0; mod[y*n+x]=bit; bi++; } } }
-      let svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 '+n+' '+n+'"><rect width="'+n+'" height="'+n+'" fill="#fff"/><g fill="#000">';
-      for(let y=0;y<n;y++){ for(let x=0;x<n;x++){ if(mod[y*n+x]) svg+='<rect x="'+x+'" y="'+y+'" width="1" height="1"/>'; } }
-      svg+='</g></svg>';
-      return 'data:image/svg+xml;base64,'+btoa(svg);
-    }
+      function escapeHtml(str) {
+        const d = document.createElement('div');
+        d.textContent = str == null ? '' : String(str);
+        return d.innerHTML;
+      }
 
-    $('listenLeaveBtn').onclick = () => {
-      if (lisWS) lisWS.close();
-      location.reload();
-    };
-
-    $('listenOutLang').addEventListener('change', () => {
-      lisOutLang = $('listenOutLang').value;
-      $('listenLangChip').textContent = lisOutLang.toUpperCase();
-      if (lisWS && lisWS.readyState === WebSocket.OPEN) lisWS.send(JSON.stringify({ type: 'set_lang', lang: lisOutLang }));
-    });
-
-    function escapeHtml(str) { const d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
-
-    /* theme */
-    $('theme-toggle').onclick = () => {
-      const dark = document.body.dataset.theme === 'dark';
-      document.body.dataset.theme = dark ? 'light' : 'dark';
-      $('theme-toggle').querySelector('span').textContent = dark ? 'light_mode' : 'dark_mode';
-    };
-
-    /* init */
-    const room = roomParam();
-    if (room) {
-      lisRoom = room;
-      currentLocale = lisOutLang;
-      $('listenScreen').classList.remove('hidden');
-      $('joinScreen').classList.add('hidden');
-      applyLocale();
-      connectListener();
-    } else {
-      applyLocale();
-    }
+      /* init */
+      const room = getQueryParam('room');
+      const requestedLang = getQueryParam('lang');
+      if (requestedLang && LANG_LABELS[requestedLang]) lisOutLang = requestedLang;
+      if (room) {
+        lisRoom = room;
+        currentLocale = lisOutLang;
+        $('listenScreen').classList.remove('hidden');
+        $('joinScreen').classList.add('hidden');
+        applyLocale();
+        connectListener();
+      } else {
+        applyLocale();
+      }
+    })();
   </script>
 </body>
 </html>

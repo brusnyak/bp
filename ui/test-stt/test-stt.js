@@ -136,6 +136,8 @@ function connectWebSocket() {
 
     websocket.onopen = () => {
         console.log('WebSocket connected');
+        websocket.send(JSON.stringify({ type: 'config_update', source_lang: 'en', target_lang: 'sk' }));
+        websocket.send(JSON.stringify({ type: 'start' }));
     };
 
     websocket.onmessage = (event) => {
@@ -144,9 +146,9 @@ function connectWebSocket() {
             console.log('Received message:', message);
 
             if (message.type === 'transcription_result') {
-                addTranscript(message.transcribed, 'en');
-            } else if (message.type === 'audio_level') {
-                // Ignore for now
+                addTranscript(message.transcribed, message.language || 'en');
+            } else if (message.type === 'error') {
+                setStatus('Error: ' + (message.message || 'Unknown'), 'idle');
             }
         }
     };
@@ -189,6 +191,9 @@ function stopAudioCapture() {
     }
 
     if (websocket) {
+        if (websocket.readyState === WebSocket.OPEN) {
+            try { websocket.send(JSON.stringify({ type: 'stop' })); } catch (_) {}
+        }
         websocket.close();
         websocket = null;
     }
@@ -232,7 +237,7 @@ function addTranscript(text, language) {
 // Set status
 function setStatus(message, type) {
     statusDiv.textContent = 'Status: ' + message;
-    statusDiv.className = 'status ' + type;
+    statusDiv.className = 'stt-status ' + type;
 }
 
 // Mic level visualization

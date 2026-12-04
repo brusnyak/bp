@@ -83,3 +83,8 @@
 .room-qr { margin-top: var(--bp-s3); padding: var(--bp-s3); border: 1px solid var(--bp-hairline); border-radius: var(--bp-r-md); background: var(--bp-surface); }
 .room-qr img { max-width: 10rem; height: auto; display: block; margin: var(--bp-s2) 0; }
 .room-qr .hint { margin: 0; font-size: var(--bp-t-sm); color: var(--bp-muted); overflow-wrap: anywhere; }
+.reading-text { white-space: pre-wrap; max-height: 14rem; overflow: auto; }
+.vad-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--bp-s3); margin-top: var(--bp-s2); }
+.vad-actions { margin-top: var(--bp-s3); align-items: center; }
+.check-row { display: inline-flex; align-items: center; gap: var(--bp-s2); min-height: var(--bp-control-h); font-size: var(--bp-t-sm); font-weight: 600; color: var(--bp-text); cursor: pointer; }
+.check-row input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--bp-accent); }

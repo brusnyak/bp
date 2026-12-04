@@ -53,28 +53,57 @@ $env:BP_HOST="0.0.0.0"
 
 Room mode is experimental. Model-free tests cover room logic, not the quality or capacity of a real meeting. Rehearse with the actual language set, listener count, phones and network before an event. Guest access can be disabled with `BP_GUEST=0`; disabling it also prevents automatic guest joining from the listener page. Review registration, access and network policy before exposing a shared host.
 
-## HTTP and WebSocket integration
+## HTTP, WebSocket, BYOK & Agent Integration
 
-The current API is experimental. The following wire format follows `app.py` and `backend/main.py`. See [sdk.md](sdk.md) for the Python facade and expanded reference; its older examples may describe different defaults. The running server's `/docs` describes the HTTP endpoints.
+The Node.js Express + WebSocket server runs on port **3000** by default (`npm run dev` or `npm start`) and serves iframe-compatible security headers so you can run it standalone, embedded inside another portal, or headlessly from external agents.
+
+### 1. Live Runtime & Agent Configuration (`/api/config`)
+
+Agents and the Models UI share the exact same live state (persisted in `config/runtime-config.json`):
+
+| Action | Endpoint | Notes |
+|---|---|---|
+| Discover schema & presets | `GET /api/config/schema` | Returns JSON Schema + preset definitions (`general_meeting`, `gemini_live_byok`, `fish_speech_cloning`, `cpu_low_latency`, `gpu_high_accuracy`, `presentation_broadcast`) |
+| Read live config | `GET /api/config` | Returns current VAD, pipeline, open engine/model identifiers, active provider, route, and room settings |
+| Patch live config | `PATCH /api/config` | Accepts nested JSON, dot-notation paths (e.g. `{"vad.silence_timeout_ms": 400}`), or `{ "preset": "gemini_live_byok" }` |
+| Apply preset | `POST /api/config/preset/:id` | Applies a named preset immediately without restart |
+| Reset defaults | `POST /api/config/reset` | Restores environment defaults |
+
+If `BP_CONFIG_TOKEN` is set in `.env`, mutating `/api/config` and `/api/providers` requires `Authorization: Bearer <BP_CONFIG_TOKEN>`.
+
+### 2. Adaptive Server-Side BYOK & Sidecars (`/api/providers`)
+
+API keys are **never stored in browser storage or entered in UI forms**. Set keys in server environment variables (`.env`) and manage non-secret adapter bindings via `/api/providers`:
+
+- **Built-in adapters:** `local_modular` (no key), `gemini_live` (`GEMINI_API_KEY`), `fish_speech` (`FISH_API_KEY` or local Fish Speech sidecar), `openai_compatible` (`OPENAI_API_KEY` / `OPENAI_BASE_URL`, or keyless `http://localhost:11434/v1`), and `huggingface_hub` (`HF_TOKEN` for gated repos).
+- **Inspect status:** `GET /api/providers` returns `{ providers, active }` showing `configured: true/false` per adapter without ever returning secret values.
+- **Register a new sidecar or cloud adapter:** `POST /api/providers` accepts `{ id, label, kind, env_var, base_url, default_model, stages }` (raw `api_key`/`token`/`secret` fields are rejected with HTTP 400).
+- **Switch provider live:** `PATCH /api/config` with `{"provider": {"active_provider": "gemini_live", "fallback_to_local": true}}`.
+
+### 3. Dynamic Model Registration & Installation (`/api/models`)
+
+New models (Hugging Face repos, local paths, Fish Speech checkpoints, or external provider models) do not need code changes:
+
+- `POST /api/models` (Bearer guest token) with `{ "stage": "tts", "source_kind": "hf", "engine": "fish_speech", "languages": ["en", "sk"], "ref": "fishaudio/fish-speech-1.5", "install": true }` registers the model persistently in `config/custom-models.json` and immediately queues installation.
+- `POST /api/models/install` also accepts ad-hoc Hugging Face `owner/repo` IDs directly in `{ "ids": [...] }`.
+
+### 4. Core Session & Streaming Contract
 
 | Step | Contract |
 |---|---|
-| Inspect | `GET /api/routes` for declared routes and installed assets; `GET /api/capabilities` for available engines; `GET /api/health` for health |
-| Start a session | `POST /api/guest` is always enabled; returns `{token, guest_id}` with a distinct random ID and a two-hour signed token |
+| Inspect | `GET /api/routes` for declared routes and installed assets; `GET /api/capabilities` for engines, providers, and config endpoints; `GET /api/health` for health |
+| Start a session | `POST /api/guest` returns `{token, guest_id}` with a distinct random ID and signed token |
 | Save a reference | `POST /api/voice-reference`, multipart `file`, Bearer token; WAV/M4A/MP3/WebM, max 15 MB and 60 s, at most five local files; returns `{name}` |
-| List references | `GET /api/voice-reference`, Bearer token; returns `[{name}]` for this machine |
-| Delete a reference | `DELETE /api/voice-reference?name=FILENAME`, Bearer token; returns `{name}` |
-| Connect | `ws://HOST:8000/ws?token=TOKEN`, or `wss://` under HTTPS. Authenticate before model loading |
-| Configure | Send JSON `{"type":"config_update","source_lang":"en","target_lang":"sk","tts_model_choice":"piper"}`; wait for `models_loading_status` and inspect route readiness |
-| Start | Send `{"type":"start"}`, then binary **16 kHz mono float32 PCM** frames. Do not send a compressed MediaRecorder container or int16 samples |
-| Receive | JSON `transcription_result` (`transcribed`) and `translation_result` (`translated`), plus binary WAV audio. Decode each WAV's own sample rate; do not assume a fixed output rate |
-| Stop | Send `{"type":"stop"}` and clear the client's playback queue. Late work must not be played |
-| Create a room | Authenticated `POST /api/room` returns `room_id`, `listen_path` and `listen_url`. Bearer token required |
-| Listen | `/ws/listen?room=ID&lang=sk&token=TOKEN`; receives `room_caption` JSON and binary WAV. JSON `{"type":"set_lang","lang":"de"}` changes listener language |
+| List / delete references | `GET /api/voice-reference` and `DELETE /api/voice-reference?name=FILENAME` (Bearer token) |
+| Connect | `ws://HOST:3000/ws?token=TOKEN` (or `wss://` behind TLS proxy) |
+| Configure | Send JSON `{"type":"config_update","source_lang":"en","target_lang":"sk","tts_model_choice":"piper"}`; wait for `models_loading_status` |
+| Start | Send `{"type":"start"}`, then binary **16 kHz mono float32 PCM** frames |
+| Receive | JSON `transcription_result` (`transcribed`) and `translation_result` (`translated`, `provider`), plus binary WAV audio |
+| Stop | Send `{"type":"stop"}` and clear the client's playback queue |
+| Create a broadcast room | Authenticated `POST /api/room` returns `room_id`, `listen_path`, and `listen_url`; `GET /api/room/:id/qr` returns an SVG QR code |
+| Listen / Collab room | `/ws/listen?room=ID&lang=sk&token=TOKEN` for 1-to-N; `/ws/room?room=ID&token=TOKEN` for N-to-N bidirectional meeting rooms |
 
-Select a reference by passing its returned `name` as `speaker_wav_path` during configuration. References are local files shared across anonymous sessions; nothing is tied to an identity database.
-
-Keep tokens out of logs and shared URLs. Preinstall assets before capture; a socket connection does not prepare the route. A successful request or loaded model does not establish language quality.
+Keep tokens out of logs and shared URLs. Preinstall assets or confirm `configured: true` on the active provider before capture.
 
 ## Deployment checklist
 

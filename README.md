@@ -12,10 +12,19 @@ Connect speech recognition, translation and speech synthesis; deliver captions a
 [![Code licence: MIT](https://img.shields.io/badge/code-MIT-333?style=flat-square)](LICENSE)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white)
 
-![Watch the BP demo: live speech translated to audio and captions](documentation/visuals/readme-demo-card.svg)](https://www.youtube.com/watch?v=MvxVdjCIrx8)
+[![Watch the BP demo: live speech translated to audio and captions](documentation/visuals/readme-demo-card.svg)](https://www.youtube.com/watch?v=MvxVdjCIrx8)
 *Recorded demo: live speech translation. Click the image to watch on YouTube.*
 
 </div>
+
+## Demo previews (GIFs)
+
+> Run locally with **`make quickstart`** (or follow **[documentation/DEMO.md](documentation/DEMO.md)**).
+
+| **1-to-1 Live Speech** | **Presentation & Room** | **Setup & Model Catalog** |
+| :---: | :---: | :---: |
+| ![Live Speech translation demo](documentation/visuals/demo-live-speech.gif) | ![Presentation and room broadcast demo](documentation/visuals/demo-rooms-broadcast.gif) | ![Local hardware setup and model catalog demo](documentation/visuals/demo-setup-models.gif) |
+| Live mic `/ws`, floating subtitles, virtual cable output | 1-to-N QR listeners (`/ws/listen`) & N-to-N room (`/ws/room`) | `make quickstart PRESET=cpu\|mac\|nvidia` & PowerShell audio setup |
 
 ## Capabilities
 

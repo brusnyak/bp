@@ -18,8 +18,16 @@
     <header class="bar" id="bar">
         <div class="wrap">
             <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+            <nav aria-label="Pages">
+                <a href="/ui/live-speech/live.html">Live speech</a>
+                <a href="/ui/listen/listen.html">Presentation</a>
+                <a href="/ui/room/room.html">Room</a>
+                <a href="/ui/models/models.html">Models</a>
+                <a href="/ui/extra/about.html" aria-current="page">About</a>
+                <a href="/ui/extra/faq.html">FAQ</a>
+            </nav>
             <div class="bar-actions">
-                <a class="cta small" href="/ui/live-speech/live.html?v=20261115-local">Open live translation</a>
+                <a class="cta small" href="/ui/live-speech/live.html">Open live translation</a>
                 <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined"></span></button>
             </div>
         </div>
@@ -52,18 +60,22 @@
 <p>The numbers and their limits are on the <a href="/#evidence">evidence section</a> of the home page.</p>
 </section>
 <section>
+<h2>Standalone, embedded, or hybrid rooms</h2>
+<p>Real-Time Speech Translation is built to run standalone in any browser, alongside external video calls via virtual audio cables (BlackHole, VB-Cable, PipeWire), inside custom workflows through WebSocket/HTTP APIs, or across shared physical + remote meeting rooms.</p>
+<p>Its hybrid room workflow was also explored in collaboration with <strong>Laborat&oacute;rium hybridnej komunik&aacute;cie (LHC)</strong> and <strong>Accenture</strong> as an applied meeting-room testbed alongside 3D spatial multimedia research.</p>
+</section>
+<section>
 <h2>What it is built from</h2>
 <ul>
-<li><strong>FastAPI</strong> and WebSocket for the server.</li>
-<li><strong>WebRTC VAD</strong> to cut speech into segments.</li>
-<li><strong>faster-whisper</strong> for speech to text.</li>
-<li><strong>Opus-MT</strong> through CTranslate2 for translation.</li>
-<li><strong>Piper</strong> for speech. OmniVoice is the voice-cloning research option and needs a GPU.</li>
+<li><strong>Node.js, Express, and WebSocket</strong> server with live runtime configuration at <code>/api/config</code>, JSON Schema discovery at <code>/api/config/schema</code>, and dynamic model installation at <code>/api/models</code>.</li>
+<li><strong>Adaptive provider registry (BYOK &amp; local)</strong> supporting local engines, server-side API keys (<code>GEMINI_API_KEY</code>, <code>FISH_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>HF_TOKEN</code>), and local sidecars (Ollama, vLLM, Fish Speech) via <code>/api/providers</code>.</li>
+<li><strong>Voice Activity Detection (VAD)</strong> with live configurable RMS and silence timeout thresholds.</li>
+<li><strong>faster-whisper</strong>, <strong>Opus-MT</strong>, and <strong>Piper</strong> as local CPU/GPU defaults, plus optional Fish Speech, OmniVoice, and Gemini Live adapters.</li>
 </ul>
 </section>
 <section>
 <h2>Source and contact</h2>
-<p>Built by Yegor Brusnyak. The code is on <a href="https://github.com/brusnyak/bp" rel="noopener noreferrer">GitHub</a>. For questions or problems use the <a href="/ui/extra/feedback.html">feedback page</a>.</p>
+<p>Speech pipeline built by Yegor Brusnyak. The code is on <a href="https://github.com/brusnyak/bp" rel="noopener noreferrer">GitHub</a>. For questions or problems use the <a href="/ui/extra/feedback.html">feedback page</a>.</p>
 </section>
 
                 </div>

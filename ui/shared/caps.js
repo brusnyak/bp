@@ -76,8 +76,11 @@
 
   function load() {
     if (pending) return pending;
-    // /api/capabilities (target contract) is not served by this backend yet: probing it only logs a 404 in every console.
-    pending = authed('/api/routes').then(function (r) { return build(fromRoutes(r), 'routes'); })
+    pending = getJson('/api/capabilities').then(function (c) {
+      if (c && Array.isArray(c.routes) && c.routes.length) return build(fromCapabilities(c), 'capabilities');
+      throw new Error('empty capabilities');
+    })
+      .catch(function () { return authed('/api/routes').then(function (r) { return build(fromRoutes(r), 'routes'); }); })
       .catch(function () { return getJson('/ui/shared/manifest.json').then(function (m) { return build(fromManifest(m), 'manifest'); }); })
       .catch(function () { return build([], 'none'); });
     return pending;

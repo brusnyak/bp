@@ -1,0 +1,29 @@
+{
+  "name": "bp-live-speech-translation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Adaptive live speech translation, BYOK providers, dynamic model catalog, presentation and hybrid rooms.",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "lint": "tsc --noEmit",
+    "demo": "node scripts/run_demo_walkthrough.mjs"
+  },
+  "dependencies": {
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {}
+}

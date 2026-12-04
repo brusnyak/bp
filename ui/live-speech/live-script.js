@@ -357,13 +357,14 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!r.ok) return false;
             const d = await r.json();
             localStorage.setItem('userToken', d.token);
+            localStorage.setItem('bp_token', d.token);
             return true;
         } catch (e) { return false; }
     }
     // WebSocket setup
     function setupWebSocket() {
         clearTimeout(reconnectTimer);
-        const token = localStorage.getItem('userToken');
+        const token = localStorage.getItem('userToken') || localStorage.getItem('bp_token');
         if (!token) {
             setRouteStatus('Connecting…');
             startGuestSession().then(ok => {
@@ -372,6 +373,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             return;
         }
+        try {
+            localStorage.setItem('userToken', token);
+            localStorage.setItem('bp_token', token);
+        } catch (_) {}
         const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const WS_URL = `${scheme}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
         websocket = new WebSocket(WS_URL);
@@ -897,11 +902,16 @@ document.addEventListener('DOMContentLoaded', () => {
             return false;
         }
         const ttsModelChoice = ttsModelSelect.value;
-        const vadEnabled = true; // Always enabled for now
-        
-        // Get VAD settings if available (or use defaults)
-        const vadAggressiveness = 3; 
-        const silenceRmsThreshold = 0.02;
+        const vadEnabledEl = document.getElementById('vadEnabledCheckbox');
+        const vadRmsEl = document.getElementById('vadRmsThresholdInput');
+        const vadSilEl = document.getElementById('vadSilenceMsInput');
+        const vadMaxEl = document.getElementById('vadMaxSegmentMsInput');
+
+        const vadEnabled = vadEnabledEl ? Boolean(vadEnabledEl.checked) : true;
+        const vadAggressiveness = 3;
+        const silenceRmsThreshold = vadRmsEl && Number.isFinite(Number(vadRmsEl.value)) ? Number(vadRmsEl.value) : 0.012;
+        const silenceTimeoutMs = vadSilEl && Number.isFinite(Number(vadSilEl.value)) ? Number(vadSilEl.value) : 450;
+        const maxSegmentMs = vadMaxEl && Number.isFinite(Number(vadMaxEl.value)) ? Number(vadMaxEl.value) : 2800;
 
         let speakerWavPath = null;
         let speakerText = null;
@@ -926,6 +936,8 @@ document.addEventListener('DOMContentLoaded', () => {
             vad_enabled: vadEnabled,
             vad_aggressiveness: vadAggressiveness,
             silence_rms_threshold: silenceRmsThreshold,
+            silence_timeout_ms: silenceTimeoutMs,
+            max_segment_ms: maxSegmentMs,
             strategy: (document.getElementById('strategySelect') || {}).value || undefined,
             ...((() => {
                 const r = (document.getElementById('roomIdInput')?.value.trim() || new URLSearchParams(location.search).get('room') || '').trim();
@@ -950,12 +962,84 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     // Selection never silently starts model loading.
     const strategySelectEl = document.getElementById('strategySelect');
+    const vadEnabledCheckbox = document.getElementById('vadEnabledCheckbox');
+    const vadRmsThresholdInput = document.getElementById('vadRmsThresholdInput');
+    const vadSilenceMsInput = document.getElementById('vadSilenceMsInput');
+    const vadMaxSegmentMsInput = document.getElementById('vadMaxSegmentMsInput');
+    const saveLiveConfigBtn = document.getElementById('saveLiveConfigBtn');
+    const liveConfigStatus = document.getElementById('liveConfigStatus');
+
+    const applyRuntimeConfigToForm = (cfg) => {
+        if (!cfg) return;
+        const p = cfg.pipeline || {};
+        const v = cfg.vad || {};
+        const e = cfg.engines || {};
+        if (strategySelectEl && p.default_strategy && [...strategySelectEl.options].some((o) => o.value === p.default_strategy)) {
+            strategySelectEl.value = p.default_strategy;
+        }
+        if (ttsModelSelect && e.tts_engine && [...ttsModelSelect.options].some((o) => o.value === e.tts_engine)) {
+            ttsModelSelect.value = e.tts_engine;
+        }
+        if (vadEnabledCheckbox && typeof v.enabled === 'boolean') vadEnabledCheckbox.checked = v.enabled;
+        if (vadRmsThresholdInput && typeof v.speech_rms_threshold === 'number') vadRmsThresholdInput.value = String(v.speech_rms_threshold);
+        if (vadSilenceMsInput && typeof v.silence_timeout_ms === 'number') vadSilenceMsInput.value = String(v.silence_timeout_ms);
+        if (vadMaxSegmentMsInput && typeof v.max_segment_ms === 'number') vadMaxSegmentMsInput.value = String(v.max_segment_ms);
+    };
+
     if (strategySelectEl) {
         strategySelectEl.addEventListener('change', invalidatePreparation);
-        // Server decides the default per machine class (BP_DEFAULT_STRATEGY in presets/*.env).
-        fetch('/api/session/config').then((r) => r.json()).then((c) => {
-            if (c.default_strategy && [...strategySelectEl.options].some((o) => o.value === c.default_strategy)) strategySelectEl.value = c.default_strategy;
-        }).catch(() => {});
+    }
+    fetch('/api/config', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((snap) => applyRuntimeConfigToForm(snap.config || snap))
+        .catch(() => {
+            fetch('/api/session/config').then((r) => r.json()).then((c) => {
+                applyRuntimeConfigToForm({ pipeline: { default_strategy: c.default_strategy }, vad: c.vad, engines: c.engines });
+            }).catch(() => {});
+        });
+
+    if (saveLiveConfigBtn) {
+        saveLiveConfigBtn.addEventListener('click', async () => {
+            if (liveConfigStatus) liveConfigStatus.textContent = 'Saving…';
+            const payload = {
+                pipeline: {
+                    default_strategy: strategySelectEl ? strategySelectEl.value : 'agree',
+                },
+                engines: {
+                    tts_engine: ttsModelSelect ? ttsModelSelect.value : 'piper',
+                },
+                vad: {
+                    enabled: vadEnabledCheckbox ? vadEnabledCheckbox.checked : true,
+                    speech_rms_threshold: Number(vadRmsThresholdInput?.value || 0.012),
+                    silence_timeout_ms: Math.round(Number(vadSilenceMsInput?.value || 450)),
+                    max_segment_ms: Math.round(Number(vadMaxSegmentMsInput?.value || 2800)),
+                },
+            };
+            try {
+                const token = localStorage.getItem('userToken') || localStorage.getItem('bp_token');
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers.Authorization = `Bearer ${token}`;
+                const res = await fetch('/api/config', { method: 'PATCH', headers, body: JSON.stringify(payload) });
+                const data = await res.json();
+                if (!res.ok) {
+                    const msg = (data.errors && data.errors.map((e) => `${e.path}: ${e.message}`).join('; ')) || data.detail || 'Save failed';
+                    if (liveConfigStatus) liveConfigStatus.textContent = msg;
+                    showNotification(msg, 'error');
+                    return;
+                }
+                applyRuntimeConfigToForm(data.config);
+                if (liveConfigStatus) liveConfigStatus.textContent = 'Saved to backend runtime config.';
+                showNotification('Backend runtime configuration updated.', 'success');
+                if (websocket && websocket.readyState === WebSocket.OPEN && isStreaming) {
+                    await sendConfigUpdate();
+                } else {
+                    invalidatePreparation();
+                }
+            } catch (err) {
+                if (liveConfigStatus) liveConfigStatus.textContent = 'Could not save config.';
+                showNotification('Failed to save backend configuration.', 'error');
+            }
+        });
     }
     if (inputLanguageSelect) {
         inputLanguageSelect.addEventListener('change', invalidatePreparation);
@@ -1350,14 +1434,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         voiceConfigModal.classList.remove('open');
                         await renderVoices(data.name);
                         invalidatePreparation();
-                        alert('Voice uploaded successfully!');
+                        showNotification('Voice uploaded successfully!', 'success');
                     } else {
                         console.error('Failed to upload voice:', data.message);
                         showNotification(response.status === 403 ? 'Voice upload is unavailable for this local session.' : `Failed to upload voice: ${data.detail || data.message || response.status}`, 'error');
                     }
                 } catch (error) {
                     console.error('Error during voice upload:', error);
-                    alert('Network error or server unreachable during voice upload.');
+                    showNotification('Network error or server unreachable during voice upload.', 'error');
                 }
             }
         });
@@ -1597,10 +1681,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const updateRoomUI = () => {
             const rid = roomIdInput.value.trim();
             if (rid) {
-                if (roomStatusInfo) roomStatusInfo.style.display = 'block';
+                if (roomStatusInfo) roomStatusInfo.hidden = false;
                 if (roomPreviewLink) { roomPreviewLink.hidden = false; roomPreviewLink.href = `/ui/listen/listen.html?room=${encodeURIComponent(rid)}`; }
             } else {
-                if (roomStatusInfo) roomStatusInfo.style.display = 'none';
+                if (roomStatusInfo) roomStatusInfo.hidden = true;
                 if (roomPreviewLink) roomPreviewLink.hidden = true;
             }
         };
