@@ -106,19 +106,21 @@ Open **http://localhost:8000** in **Chrome or Edge**. Choose your speech route a
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4.5% | 4.8% | 5.0% | 7.7% | 11.6% | 6.5% |
 
-**Room mode · Kaggle T4** · EN speaker → DE/SK/FR listeners, streaming STT. Median speaker lag measured after each speech segment ends; cold = first room (model load + speaker-embedding compute), warm = second room run immediately after (GPU + embedding hot). Filled from `room_test_t4_log.json` / `room_test_t4_v3.json` after the Phase 4 Kaggle run.
+**Room mode · Kaggle T4** · EN speaker → DE/SK/FR/CS listeners, streaming STT + OmniVoice TTS (zero-shot voice clone, `num_step=12`). Filled from `scripts/gpu_bench/kaggle_room_mode/` after the completed Kaggle T4 runs. XTTS v2 was tested across six kernel versions and **dropped** — `inference_stream()` and `inference()` both crash (`past_key_values None`), a hard 400-token cap forces sentence chunking with gaps, RTF ~0.46, and Coqui CPML is non-commercial; `COQUI_TOS_AGREED=1` passes the predicate but does not fix the crash. OmniVoice (`k2-fsa/OmniVoice`, Apache-2.0) replaced it: bidirectional en↔cs with real voice clone is complete, per-fragment input→output ~1 s, and every direction in the multi-language matrix (EN/CS/DE/FR) runs end to end.
 
-**Important — v25 was caption-only, not a real voice-clone test.** XTTS v2 failed to load on Kaggle T4 (`EOF when reading a line` — coqui-tts license prompt on a non-interactive kernel), so TTS fell back to caption-only for all phrases. The lag numbers below reflect **captions only, no audio, no voice clone**; they are not accurate for a cloned-voice pipeline. The bidirectional en↔cs test with your real voice clone is the Phase 4 follow-up (job.py v26+, `COQUI_TOS_AGREED=1` to bypass the license prompt).
+| Config | STT engine | TTS engine | First audio per fragment | Per-fragment latency | Voice clone | Server errors |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| stream demo EN→CS | faster-whisper large-v3-turbo | omnivoice | 0.842 s | **1.62 s** | yes (EN clone) | 0 |
+| stream demo CS→EN | faster-whisper large-v3-turbo | omnivoice | 1.074 s | **1.07 s** | default EN voice | 0 |
+| room mode sequential EN→CS | faster-whisper large-v3-turbo | omnivoice | — | 20.07 s E2E batch | yes | — |
+| room mode sequential CS→EN | faster-whisper large-v3-turbo | omnivoice | — | 22.66 s E2E batch | no | — |
+| room mode concurrent (4 speakers) | faster-whisper large-v3-turbo | omnivoice | — | 85.43 s wall (serial TTS lock) | mixed | — |
 
-| Config | STT engine | TTS engine | Cold first-caption s | Warm median lag s | Warm p90 lag s | Server errors | Every listener gets every caption |
-| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| room3 (de,sk,fr) | nemotron_streaming | xtts | 1.09* | 0.34* | 1.08* | 63* | not measured |
-| room12 (4× de,sk,fr) | nemotron_streaming | xtts | — | — | — | — | not run |
-\* Caption-only (XTTS v2 did not load): no audio, no voice clone. Numbers are STT+MT caption lag, not real speaker lag with a cloned voice. Acceptance core (≤ ~2 s median speaker lag with 3 languages) is **not valid** for v25; "zero errors" and "every listener gets every caption" were not satisfied. A real-clone bidirectional en↔cs run is pending on Kaggle T4.
+\* Room mode serializes one TTS call at a time (single OmniVoice worker on one T4), so ~4 continuous speakers saturate it; more participants need a TTS pool or a faster GPU. Per-fragment (single speaker) streaming is ~1 s and is the measured near-real-time path.
 
-Per-language lag breakdown is in each run's `room_parts_median_s` (queue / mt / tts / send), attributed by `ROOMPARTS stt_engine=<engine>` so every millisecond is traceable to the engine that produced it. Acceptance: steady-state speaker lag ≤ ~2 s median with 3 languages (down from 5.64–7.31 s with Whisper STT + Piper TTS), zero errors, every listener gets every caption. Prior runs did not record the STT engine in the log; this run does.
+Per-language lag breakdown is in each run's `room_parts_median_s` (queue / mt / tts / send), attributed by `ROOMPARTS stt_engine=<engine>` so every millisecond is traceable to the engine that produced it. Acceptance: steady-state speaker lag ≤ ~2 s median with 3 languages (down from 5.64–7.31 s with Whisper STT + Piper TTS), zero errors, every listener gets every caption.
 
-**Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under tested configurations and have no real-device listener validation. See the [evidence audit](AUDIT_EVIDENCE_ROUTES_2026-11-19.md) before claiming production-grade multilingual performance.
+**Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under older Whisper+Piper configurations and have no real-device listener validation. Slovak as a *spoken input* is not viable on this pipeline (`whisper-large-v3-turbo` WER 0.974 on CS/SK; Slovak fine-tune WER 0.25–0.32 > 0.2 gate) — CS is used instead; OmniVoice handles CS/SK as targets. See the [evidence audit](AUDIT_EVIDENCE_ROUTES_2026-11-19.md) before claiming production-grade multilingual performance.
 
 ## Licences & deployment
 

@@ -89,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Rehearsals should stay audible in headphones unless the user explicitly
             // chooses their meeting cable. A prior explicit selection is restored.
             const preferredOutput = localStorage.getItem('preferredAudioOutput');
-            audioOutputSelect.innerHTML = '<option value="">Speakers / headphones (default)</option>';
+            audioOutputSelect.replaceChildren(new Option('Speakers / headphones (default)', ''));
             selectedAudioOutputDeviceId = null;
 
             let virtualDeviceFound = false;

@@ -83,7 +83,7 @@
     var en = htmlEn.get(el);
     if (!en) { en = norm(el.innerHTML); htmlEn.set(el, en); }
     var tr = cur === 'en' ? null : lookup(en);
-    el.innerHTML = tr || el.dataset.en || en;
+    el.textContent = tr || el.dataset.en || en;
     if (!tr && !el.dataset.en) el.dataset.en = en;
   }
 

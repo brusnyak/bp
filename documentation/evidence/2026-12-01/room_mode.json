@@ -1,0 +1,246 @@
+{
+ "schema": 1,
+ "status": "complete",
+ "steps": [
+  {
+   "t": 39.2,
+   "step": "model_loaded",
+   "load_s": 26.41
+  },
+  {
+   "t": 46.8,
+   "step": "mt_en-cs",
+   "download_s": 7.61
+  },
+  {
+   "t": 53.8,
+   "step": "mt_cs-en",
+   "download_s": 7.05
+  },
+  {
+   "t": 75.0,
+   "step": "mt_en-de",
+   "download_s": 21.18
+  },
+  {
+   "t": 87.8,
+   "step": "mt_de-en",
+   "download_s": 12.84
+  },
+  {
+   "t": 99.3,
+   "step": "mt_en-fr",
+   "download_s": 11.47
+  },
+  {
+   "t": 113.8,
+   "step": "mt_fr-en",
+   "download_s": 14.48
+  },
+  {
+   "t": 128.6,
+   "step": "stt_loaded",
+   "load_s": 14.78
+  },
+  {
+   "t": 129.8,
+   "step": "ref_en",
+   "source": "/kaggle/input/datasets/yegorby/bp-owner-scripts-20261107/en_script_reading.m4a",
+   "duration": 115.12
+  },
+  {
+   "t": 130.4,
+   "step": "ref_cs",
+   "source": "/kaggle/input/datasets/yegorby/bp-owner-cs-20261110/me_cs_staromestske.m4a",
+   "duration": 81.3
+  },
+  {
+   "t": 153.9,
+   "step": "voice_prompt_en"
+  },
+  {
+   "t": 154.9,
+   "step": "voice_prompt_cs"
+  },
+  {
+   "t": 178.8,
+   "step": "seq_en_to_cs",
+   "mt_s": 1.544,
+   "tts_wall_s": 19.674,
+   "tts_audio_s": 60.99,
+   "tts_chunks": 20,
+   "e2e_s": 21.218
+  },
+  {
+   "t": 204.8,
+   "step": "seq_cs_to_en",
+   "mt_s": 1.265,
+   "tts_wall_s": 22.807,
+   "tts_audio_s": 64.89,
+   "tts_chunks": 18,
+   "e2e_s": 24.072
+  },
+  {
+   "t": 204.8,
+   "step": "sequential_done",
+   "e2e_wall_s": 49.88
+  },
+  {
+   "t": 303.6,
+   "step": "concurrent_done",
+   "speakers": 4,
+   "concurrent_tts_wall_s": 85.027
+  },
+  {
+   "t": 371.6,
+   "step": "worker_done",
+   "status": "complete"
+  }
+ ],
+ "errors": {},
+ "scenarios": {
+  "sequential": {
+   "en->cs": {
+    "src_text": "Good morning and welcome to this live demonstration of real-time speech translation.  I am speaking English and you will hear my own voice speaking in Slovak within seconds.  The system listens through the microphone and detects when speech begins and ends.  First the speech is transcribed into text, then translated, then spoken again.  Every step runs locally on this computer with no cloud and no waiting room.  Latency is the time between my words and the translated voice you hear.  Our goal is a delay of only a few seconds, short enough for natural conversation.  Voice cloning means the Slovak output sounds like me, not like a stranger.  To teach the system my voice, I recorded a few minutes of clean speech.  A quiet room matters more than an expensive microphone.  Please speak at a steady pace with short pauses between sentences.  Numbers, names and technical terms need extra care in both languages.  The subtitle line shows partial results while I am still speaking.  You can pop the subtitles out into a floating window above any application.  The translated voice is routed into the meeting as a virtual microphone.  Other participants hear Slovak while I keep speaking English.  Questions from the audience will be translated in the opposite direction.  Thank you for listening and I look forward to your questions.",
+    "tgt_text": "Dobré ráno a vítejte na této živé demonstraci překladu řeči v reálném čase. Mluvím anglicky a uslyšíte můj vlastní hlas mluvící ve slovenštině během několika sekund. Systém poslouchá přes mikrofon a detekuje, když řeč začíná a končí. Nejprve je řeč přepsána do textu, pak přeložen, pak mluví znovu. Každý krok běží lokálně na tomto počítači bez mraků a bez čekárny. Latency je čas mezi mými slovy a přeloženým hlasem uslyšíte. Naším cílem je zpoždění jen pár sekund, krátký dostatečně pro přirozený rozhovor. Hlas klonování znamená slovenský výstup zvuky jako já, ne jako cizinec. Chcete-li naučit systém můj hlas, nahrál jsem několik minut čisté řeči. Tichá místnost záleží více než drahý mikrofon. Prosím, mluvte v ustáleném tempu s krátkými pauzami mezi větami. Čísla, jména a technické pojmy potřebují zvláštní péči v obou jazycích.",
+    "mt_s": 1.544,
+    "tts_wall_s": 19.674,
+    "tts_audio_s": 60.99,
+    "tts_chunks": 20,
+    "output_wav": "/kaggle/working/room_seq_en_to_cs.wav",
+    "e2e_s": 21.218
+   },
+   "cs->en": {
+    "src_text": "Včera od poltne jsem šel na staroměstské náměstí.  Potkal jsem tam starého kamaráda, který prodal hůžky a kolače.  Tři rohlíky a štyři kolače, prosím.  Poprosil jsem.  Ahoj!  Kde jsi stůlal celé měsice?  Zapýtal jsem.  Vypráhoval jsem mu o své práci a od dolů cesté vlákov přes hory a v doli.  Pak jsme si sadli na levíčku a dali si kávu.  Okolo běhali děti a házlili si myčem.  V pekárně vonila čerstvou mouka a pečivo.  Věřil bys, že tohto města znám už 30 let?  Rekl a ukázal na veře.  Musel jsem se směť.  Když se setmelo, viděl jsem se domů přes Karlovu most.  Kusok od mosta stojí můj starý dom.  Nad rěkou kružili racji a z hospody se ozývala hudba.  Bylo to jedné z nehečných odpolední tohto měsíce.  Díž se sem zase vrátím.",
+    "tgt_text": "Yesterday I went to the old town square. I met an old friend who sold stilts and wheels. Three rolls and styři wheels, please. I asked. Hey! Where did you table the whole mess? I asked him for his work and from the bottom of the ski lift through the mountains and in the mine. Then we set on the left and had coffee. I ran around the children and threw a car wash. In the bakery smelled fresh flour and pastries. Would you believe that I've known this town for 30 years? He said and showed himself at the pub. I had to laugh. When I sat down, I saw myself home over the Charles Bridge. Kusok from the bridge standing my old house. Over the bridge stood my old house.",
+    "mt_s": 1.265,
+    "tts_wall_s": 22.807,
+    "tts_audio_s": 64.89,
+    "tts_chunks": 18,
+    "output_wav": "/kaggle/working/room_seq_cs_to_en.wav",
+    "e2e_s": 24.072
+   }
+  },
+  "concurrent": {
+   "speakers": 4,
+   "concurrent_tts_wall_s": 85.027,
+   "per_speaker": {
+    "speaker0_en->cs": {
+     "src_text": "Good morning and welcome to this live demonstration of real-time speech translation.  I am speaking English and you will hear my own voice speaking in Slovak within seconds.  The system listens through the microphone and detects when speech begins and ends.  First the speech is transcribed into text, then translated, then spoken again.  Every step runs locally on this computer with no cloud and no waiting room.  Latency is the time between my words and the translated voice you hear.  Our goal is a delay of only a few seconds, short enough for natural conversation.  Voice cloning means the Slovak output sounds like me, not like a stranger.  To teach the system my voice, I recorded a few minutes of clean speech.  A quiet room matters more than an expensive microphone.  Please speak at a steady pace with short pauses between sentences.  Numbers, names and technical terms need extra care in both languages.  The subtitle line shows partial results while I am still speaking.  You can pop the subtitles out into a floating window above any application.  The translated voice is routed into the meeting as a virtual microphone.  Other participants hear Slovak while I keep speaking English.  Questions from the audience will be translated in the opposite direction.  Thank you for listening and I look forward to your questions.",
+     "tgt_text": "Dobré ráno a vítejte na této živé demonstraci překladu řeči v reálném čase. Mluvím anglicky a uslyšíte můj vlastní hlas mluvící ve slovenštině během několika sekund. Systém poslouchá přes mikrofon a detekuje, když řeč začíná a končí. Nejprve je řeč přepsána do textu, pak přeložen, pak mluví znovu. Každý krok běží lokálně na tomto počítači bez mraků a bez čekárny. Latency je čas mezi mými slovy a přeloženým hlasem uslyšíte. Naším cílem je zpoždění jen pár sekund, krátký dostatečně pro přirozený rozhovor. Hlas klonování znamená slovenský výstup zvuky jako já, ne jako cizinec. Chcete-li naučit systém můj hlas, nahrál jsem několik minut čisté řeči. Tichá místnost záleží více než drahý mikrofon. Prosím, mluvte v ustáleném tempu s krátkými pauzami mezi větami. Čísla, jména a technické pojmy potřebují zvláštní péči v obou jazycích.",
+     "tts_wall_s": 20.068,
+     "tts_audio_s": 59.75,
+     "tts_chunks": 20,
+     "output_wav": "/kaggle/working/room_conc_speaker0_en_to_cs.wav"
+    },
+    "speaker1_cs->en": {
+     "src_text": "Včera od poltne jsem šel na staroměstské náměstí.  Potkal jsem tam starého kamaráda, který prodal hůžky a kolače.  Tři rohlíky a štyři kolače, prosím.  Poprosil jsem.  Ahoj!  Kde jsi stůlal celé měsice?  Zapýtal jsem.  Vypráhoval jsem mu o své práci a od dolů cesté vlákov přes hory a v doli.  Pak jsme si sadli na levíčku a dali si kávu.  Okolo běhali děti a házlili si myčem.  V pekárně vonila čerstvou mouka a pečivo.  Věřil bys, že tohto města znám už 30 let?  Rekl a ukázal na veře.  Musel jsem se směť.  Když se setmelo, viděl jsem se domů přes Karlovu most.  Kusok od mosta stojí můj starý dom.  Nad rěkou kružili racji a z hospody se ozývala hudba.  Bylo to jedné z nehečných odpolední tohto měsíce.  Díž se sem zase vrátím.",
+     "tgt_text": "Yesterday I went to the old town square. I met an old friend who sold stilts and wheels. Three rolls and styři wheels, please. I asked. Hey! Where did you table the whole mess? I asked him for his work and from the bottom of the ski lift through the mountains and in the mine. Then we set on the left and had coffee. I ran around the children and threw a car wash. In the bakery smelled fresh flour and pastries. Would you believe that I've known this town for 30 years? He said and showed himself at the pub. I had to laugh. When I sat down, I saw myself home over the Charles Bridge. Kusok from the bridge standing my old house. Over the bridge stood my old house.",
+     "tts_wall_s": 22.221,
+     "tts_audio_s": 64.32,
+     "tts_chunks": 18,
+     "output_wav": "/kaggle/working/room_conc_speaker1_cs_to_en.wav"
+    },
+    "speaker2_en->cs": {
+     "src_text": "Good morning and welcome to this live demonstration of real-time speech translation.  I am speaking English and you will hear my own voice speaking in Slovak within seconds.  The system listens through the microphone and detects when speech begins and ends.  First the speech is transcribed into text, then translated, then spoken again.  Every step runs locally on this computer with no cloud and no waiting room.  Latency is the time between my words and the translated voice you hear.  Our goal is a delay of only a few seconds, short enough for natural conversation.  Voice cloning means the Slovak output sounds like me, not like a stranger.  To teach the system my voice, I recorded a few minutes of clean speech.  A quiet room matters more than an expensive microphone.  Please speak at a steady pace with short pauses between sentences.  Numbers, names and technical terms need extra care in both languages.  The subtitle line shows partial results while I am still speaking.  You can pop the subtitles out into a floating window above any application.  The translated voice is routed into the meeting as a virtual microphone.  Other participants hear Slovak while I keep speaking English.  Questions from the audience will be translated in the opposite direction.  Thank you for listening and I look forward to your questions.",
+     "tgt_text": "Dobré ráno a vítejte na této živé demonstraci překladu řeči v reálném čase. Mluvím anglicky a uslyšíte můj vlastní hlas mluvící ve slovenštině během několika sekund. Systém poslouchá přes mikrofon a detekuje, když řeč začíná a končí. Nejprve je řeč přepsána do textu, pak přeložen, pak mluví znovu. Každý krok běží lokálně na tomto počítači bez mraků a bez čekárny. Latency je čas mezi mými slovy a přeloženým hlasem uslyšíte. Naším cílem je zpoždění jen pár sekund, krátký dostatečně pro přirozený rozhovor. Hlas klonování znamená slovenský výstup zvuky jako já, ne jako cizinec. Chcete-li naučit systém můj hlas, nahrál jsem několik minut čisté řeči. Tichá místnost záleží více než drahý mikrofon. Prosím, mluvte v ustáleném tempu s krátkými pauzami mezi větami. Čísla, jména a technické pojmy potřebují zvláštní péči v obou jazycích.",
+     "tts_wall_s": 20.127,
+     "tts_audio_s": 60.17,
+     "tts_chunks": 20,
+     "output_wav": "/kaggle/working/room_conc_speaker2_en_to_cs.wav"
+    },
+    "speaker3_cs->en": {
+     "src_text": "Včera od poltne jsem šel na staroměstské náměstí.  Potkal jsem tam starého kamaráda, který prodal hůžky a kolače.  Tři rohlíky a štyři kolače, prosím.  Poprosil jsem.  Ahoj!  Kde jsi stůlal celé měsice?  Zapýtal jsem.  Vypráhoval jsem mu o své práci a od dolů cesté vlákov přes hory a v doli.  Pak jsme si sadli na levíčku a dali si kávu.  Okolo běhali děti a házlili si myčem.  V pekárně vonila čerstvou mouka a pečivo.  Věřil bys, že tohto města znám už 30 let?  Rekl a ukázal na veře.  Musel jsem se směť.  Když se setmelo, viděl jsem se domů přes Karlovu most.  Kusok od mosta stojí můj starý dom.  Nad rěkou kružili racji a z hospody se ozývala hudba.  Bylo to jedné z nehečných odpolední tohto měsíce.  Díž se sem zase vrátím.",
+     "tgt_text": "Yesterday I went to the old town square. I met an old friend who sold stilts and wheels. Three rolls and styři wheels, please. I asked. Hey! Where did you table the whole mess? I asked him for his work and from the bottom of the ski lift through the mountains and in the mine. Then we set on the left and had coffee. I ran around the children and threw a car wash. In the bakery smelled fresh flour and pastries. Would you believe that I've known this town for 30 years? He said and showed himself at the pub. I had to laugh. When I sat down, I saw myself home over the Charles Bridge. Kusok from the bridge standing my old house. Over the bridge stood my old house.",
+     "tts_wall_s": 22.508,
+     "tts_audio_s": 63.75,
+     "tts_chunks": 18,
+     "output_wav": "/kaggle/working/room_conc_speaker3_cs_to_en.wav"
+    }
+   },
+   "note": "All speakers start TTS at t=0; total wall = serial TTS lock time."
+  }
+ },
+ "infrastructure": {
+  "device": "Tesla T4",
+  "torch_cuda": "12.8",
+  "python": "3.11.17 (main, Oct 14 2026, 01:05:33) [Clang 23.1.3 ]"
+ },
+ "model_load_s": 26.41,
+ "stt_load_s": 14.78,
+ "audio": {
+  "ref_en": {
+   "source": "/kaggle/input/datasets/yegorby/bp-owner-scripts-20261107/en_script_reading.m4a",
+   "duration_s": 115.12,
+   "wav": "/kaggle/working/room_ref_en.wav"
+  },
+  "ref_cs": {
+   "source": "/kaggle/input/datasets/yegorby/bp-owner-cs-20261110/me_cs_staromestske.m4a",
+   "duration_s": 81.3,
+   "wav": "/kaggle/working/room_ref_cs.wav"
+  }
+ },
+ "results": {
+  "sequential": {
+   "en->cs": {
+    "src_text": "Good morning and welcome to this live demonstration of real-time speech translation.  I am speaking English and you will hear my own voice speaking in Slovak within seconds.  The system listens through the microphone and detects when speech begins and ends.  First the speech is transcribed into text, then translated, then spoken again.  Every step runs locally on this computer with no cloud and no waiting room.  Latency is the time between my words and the translated voice you hear.  Our goal is a delay of only a few seconds, short enough for natural conversation.  Voice cloning means the Slovak output sounds like me, not like a stranger.  To teach the system my voice, I recorded a few minutes of clean speech.  A quiet room matters more than an expensive microphone.  Please speak at a steady pace with short pauses between sentences.  Numbers, names and technical terms need extra care in both languages.  The subtitle line shows partial results while I am still speaking.  You can pop the subtitles out into a floating window above any application.  The translated voice is routed into the meeting as a virtual microphone.  Other participants hear Slovak while I keep speaking English.  Questions from the audience will be translated in the opposite direction.  Thank you for listening and I look forward to your questions.",
+    "tgt_text": "Dobré ráno a vítejte na této živé demonstraci překladu řeči v reálném čase. Mluvím anglicky a uslyšíte můj vlastní hlas mluvící ve slovenštině během několika sekund. Systém poslouchá přes mikrofon a detekuje, když řeč začíná a končí. Nejprve je řeč přepsána do textu, pak přeložen, pak mluví znovu. Každý krok běží lokálně na tomto počítači bez mraků a bez čekárny. Latency je čas mezi mými slovy a přeloženým hlasem uslyšíte. Naším cílem je zpoždění jen pár sekund, krátký dostatečně pro přirozený rozhovor. Hlas klonování znamená slovenský výstup zvuky jako já, ne jako cizinec. Chcete-li naučit systém můj hlas, nahrál jsem několik minut čisté řeči. Tichá místnost záleží více než drahý mikrofon. Prosím, mluvte v ustáleném tempu s krátkými pauzami mezi větami. Čísla, jména a technické pojmy potřebují zvláštní péči v obou jazycích.",
+    "mt_s": 1.544,
+    "tts_wall_s": 19.674,
+    "tts_audio_s": 60.99,
+    "tts_chunks": 20,
+    "output_wav": "/kaggle/working/room_seq_en_to_cs.wav",
+    "e2e_s": 21.218
+   },
+   "cs->en": {
+    "src_text": "Včera od poltne jsem šel na staroměstské náměstí.  Potkal jsem tam starého kamaráda, který prodal hůžky a kolače.  Tři rohlíky a štyři kolače, prosím.  Poprosil jsem.  Ahoj!  Kde jsi stůlal celé měsice?  Zapýtal jsem.  Vypráhoval jsem mu o své práci a od dolů cesté vlákov přes hory a v doli.  Pak jsme si sadli na levíčku a dali si kávu.  Okolo běhali děti a házlili si myčem.  V pekárně vonila čerstvou mouka a pečivo.  Věřil bys, že tohto města znám už 30 let?  Rekl a ukázal na veře.  Musel jsem se směť.  Když se setmelo, viděl jsem se domů přes Karlovu most.  Kusok od mosta stojí můj starý dom.  Nad rěkou kružili racji a z hospody se ozývala hudba.  Bylo to jedné z nehečných odpolední tohto měsíce.  Díž se sem zase vrátím.",
+    "tgt_text": "Yesterday I went to the old town square. I met an old friend who sold stilts and wheels. Three rolls and styři wheels, please. I asked. Hey! Where did you table the whole mess? I asked him for his work and from the bottom of the ski lift through the mountains and in the mine. Then we set on the left and had coffee. I ran around the children and threw a car wash. In the bakery smelled fresh flour and pastries. Would you believe that I've known this town for 30 years? He said and showed himself at the pub. I had to laugh. When I sat down, I saw myself home over the Charles Bridge. Kusok from the bridge standing my old house. Over the bridge stood my old house.",
+    "mt_s": 1.265,
+    "tts_wall_s": 22.807,
+    "tts_audio_s": 64.89,
+    "tts_chunks": 18,
+    "output_wav": "/kaggle/working/room_seq_cs_to_en.wav",
+    "e2e_s": 24.072
+   }
+  },
+  "concurrent": {
+   "speakers": 4,
+   "concurrent_tts_wall_s": 85.027,
+   "per_speaker": {
+    "speaker0_en->cs": {
+     "src_text": "Good morning and welcome to this live demonstration of real-time speech translation.  I am speaking English and you will hear my own voice speaking in Slovak within seconds.  The system listens through the microphone and detects when speech begins and ends.  First the speech is transcribed into text, then translated, then spoken again.  Every step runs locally on this computer with no cloud and no waiting room.  Latency is the time between my words and the translated voice you hear.  Our goal is a delay of only a few seconds, short enough for natural conversation.  Voice cloning means the Slovak output sounds like me, not like a stranger.  To teach the system my voice, I recorded a few minutes of clean speech.  A quiet room matters more than an expensive microphone.  Please speak at a steady pace with short pauses between sentences.  Numbers, names and technical terms need extra care in both languages.  The subtitle line shows partial results while I am still speaking.  You can pop the subtitles out into a floating window above any application.  The translated voice is routed into the meeting as a virtual microphone.  Other participants hear Slovak while I keep speaking English.  Questions from the audience will be translated in the opposite direction.  Thank you for listening and I look forward to your questions.",
+     "tgt_text": "Dobré ráno a vítejte na této živé demonstraci překladu řeči v reálném čase. Mluvím anglicky a uslyšíte můj vlastní hlas mluvící ve slovenštině během několika sekund. Systém poslouchá přes mikrofon a detekuje, když řeč začíná a končí. Nejprve je řeč přepsána do textu, pak přeložen, pak mluví znovu. Každý krok běží lokálně na tomto počítači bez mraků a bez čekárny. Latency je čas mezi mými slovy a přeloženým hlasem uslyšíte. Naším cílem je zpoždění jen pár sekund, krátký dostatečně pro přirozený rozhovor. Hlas klonování znamená slovenský výstup zvuky jako já, ne jako cizinec. Chcete-li naučit systém můj hlas, nahrál jsem několik minut čisté řeči. Tichá místnost záleží více než drahý mikrofon. Prosím, mluvte v ustáleném tempu s krátkými pauzami mezi větami. Čísla, jména a technické pojmy potřebují zvláštní péči v obou jazycích.",
+     "tts_wall_s": 20.068,
+     "tts_audio_s": 59.75,
+     "tts_chunks": 20,
+     "output_wav": "/kaggle/working/room_conc_speaker0_en_to_cs.wav"
+    },
+    "speaker1_cs->en": {
+     "src_text": "Včera od poltne jsem šel na staroměstské náměstí.  Potkal jsem tam starého kamaráda, který prodal hůžky a kolače.  Tři rohlíky a štyři kolače, prosím.  Poprosil jsem.  Ahoj!  Kde jsi stůlal celé měsice?  Zapýtal jsem.  Vypráhoval jsem mu o své práci a od dolů cesté vlákov přes hory a v doli.  Pak jsme si sadli na levíčku a dali si kávu.  Okolo běhali děti a házlili si myčem.  V pekárně vonila čerstvou mouka a pečivo.  Věřil bys, že tohto města znám už 30 let?  Rekl a ukázal na veře.  Musel jsem se směť.  Když se setmelo, viděl jsem se domů přes Karlovu most.  Kusok od mosta stojí můj starý dom.  Nad rěkou kružili racji a z hospody se ozývala hudba.  Bylo to jedné z nehečných odpolední tohto měsíce.  Díž se sem zase vrátím.",
+     "tgt_text": "Yesterday I went to the old town square. I met an old friend who sold stilts and wheels. Three rolls and styři wheels, please. I asked. Hey! Where did you table the whole mess? I asked him for his work and from the bottom of the ski lift through the mountains and in the mine. Then we set on the left and had coffee. I ran around the children and threw a car wash. In the bakery smelled fresh flour and pastries. Would you believe that I've known this town for 30 years? He said and showed himself at the pub. I had to laugh. When I sat down, I saw myself home over the Charles Bridge. Kusok from the bridge standing my old house. Over the bridge stood my old house.",
+     "tts_wall_s": 22.221,
+     "tts_audio_s": 64.32,
+     "tts_chunks": 18,
+     "output_wav": "/kaggle/working/room_conc_speaker1_cs_to_en.wav"
+    },
+    "speaker2_en->cs": {
+     "src_text": "Good morning and welcome to this live demonstration of real-time speech translation.  I am speaking English and you will hear my own voice speaking in Slovak within seconds.  The system listens through the microphone and detects when speech begins and ends.  First the speech is transcribed into text, then translated, then spoken again.  Every step runs locally on this computer with no cloud and no waiting room.  Latency is the time between my words and the translated voice you hear.  Our goal is a delay of only a few seconds, short enough for natural conversation.  Voice cloning means the Slovak output sounds like me, not like a stranger.  To teach the system my voice, I recorded a few minutes of clean speech.  A quiet room matters more than an expensive microphone.  Please speak at a steady pace with short pauses between sentences.  Numbers, names and technical terms need extra care in both languages.  The subtitle line shows partial results while I am still speaking.  You can pop the subtitles out into a floating window above any application.  The translated voice is routed into the meeting as a virtual microphone.  Other participants hear Slovak while I keep speaking English.  Questions from the audience will be translated in the opposite direction.  Thank you for listening and I look forward to your questions.",
+     "tgt_text": "Dobré ráno a vítejte na této živé demonstraci překladu řeči v reálném čase. Mluvím anglicky a uslyšíte můj vlastní hlas mluvící ve slovenštině během několika sekund. Systém poslouchá přes mikrofon a detekuje, když řeč začíná a končí. Nejprve je řeč přepsána do textu, pak přeložen, pak mluví znovu. Každý krok běží lokálně na tomto počítači bez mraků a bez čekárny. Latency je čas mezi mými slovy a přeloženým hlasem uslyšíte. Naším cílem je zpoždění jen pár sekund, krátký dostatečně pro přirozený rozhovor. Hlas klonování znamená slovenský výstup zvuky jako já, ne jako cizinec. Chcete-li naučit systém můj hlas, nahrál jsem několik minut čisté řeči. Tichá místnost záleží více než drahý mikrofon. Prosím, mluvte v ustáleném tempu s krátkými pauzami mezi větami. Čísla, jména a technické pojmy potřebují zvláštní péči v obou jazycích.",
+     "tts_wall_s": 20.127,
+     "tts_audio_s": 60.17,
+     "tts_chunks": 20,
+     "output_wav": "/kaggle/working/room_conc_speaker2_en_to_cs.wav"
+    },
+    "speaker3_cs->en": {
+     "src_text": "Včera od poltne jsem šel na staroměstské náměstí.  Potkal jsem tam starého kamaráda, který prodal hůžky a kolače.  Tři rohlíky a štyři kolače, prosím.  Poprosil jsem.  Ahoj!  Kde jsi stůlal celé měsice?  Zapýtal jsem.  Vypráhoval jsem mu o své práci a od dolů cesté vlákov přes hory a v doli.  Pak jsme si sadli na levíčku a dali si kávu.  Okolo běhali děti a házlili si myčem.  V pekárně vonila čerstvou mouka a pečivo.  Věřil bys, že tohto města znám už 30 let?  Rekl a ukázal na veře.  Musel jsem se směť.  Když se setmelo, viděl jsem se domů přes Karlovu most.  Kusok od mosta stojí můj starý dom.  Nad rěkou kružili racji a z hospody se ozývala hudba.  Bylo to jedné z nehečných odpolední tohto měsíce.  Díž se sem zase vrátím.",
+     "tgt_text": "Yesterday I went to the old town square. I met an old friend who sold stilts and wheels. Three rolls and styři wheels, please. I asked. Hey! Where did you table the whole mess? I asked him for his work and from the bottom of the ski lift through the mountains and in the mine. Then we set on the left and had coffee. I ran around the children and threw a car wash. In the bakery smelled fresh flour and pastries. Would you believe that I've known this town for 30 years? He said and showed himself at the pub. I had to laugh. When I sat down, I saw myself home over the Charles Bridge. Kusok from the bridge standing my old house. Over the bridge stood my old house.",
+     "tts_wall_s": 22.508,
+     "tts_audio_s": 63.75,
+     "tts_chunks": 18,
+     "output_wav": "/kaggle/working/room_conc_speaker3_cs_to_en.wav"
+    }
+   },
+   "note": "All speakers start TTS at t=0; total wall = serial TTS lock time."
+  }
+ }
+}

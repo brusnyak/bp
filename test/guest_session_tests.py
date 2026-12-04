@@ -22,7 +22,7 @@ def test_guests_distinct_short_lived_and_always_enabled(test_client, monkeypatch
     for guest in guests:
         assert auth.decode_access_token(guest["token"]) == guest["guest_id"]
         claims = jwt.decode(guest["token"], options={"verify_signature": False})
-        assert claims["exp"] - claims["iat"] == 7200
+        assert claims["exp"] - claims["iat"] == auth.JWT_EXPIRE_HOURS * 3600
         assert claims["exp"] > time.time()
         assert uuid.UUID(guest["guest_id"]).hex == guest["guest_id"]
 

@@ -799,7 +799,7 @@
     stagedURLs.forEach((u) => URL.revokeObjectURL(u)); // don't leak blobs across re-stages
     stagedURLs = [];
     const list = document.getElementById("uploadList");
-    list.innerHTML = "";
+    list.textContent = "";
     Array.from(files).forEach((f) => {
       const url = URL.createObjectURL(f);
       stagedURLs.push(url);

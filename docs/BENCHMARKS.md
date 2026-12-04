@@ -67,3 +67,18 @@ First route run (before fixes) found two bugs that no component benchmark could:
 - The simulation uses engine timestamps, not audio playback; add 0.3-0.6 s for translation and voice in the live route.
 - Translation chrF on opus-100 is relative (subtitle-like text), not an absolute quality score; no human review was done.
 - Slovak on the test speaker's recording is one 134 s file (about 190 words): differences of one point are two words.
+
+
+## Room mode · Kaggle T4 · OmniVoice (rerun 2026-12-01)
+
+Heavy room-mode E2E batch on one Tesla T4 with `faster-whisper` large-v3-turbo STT + OmniVoice `k2-fsa/OmniVoice` TTS, `num_step=12`, serial TTS lock (one call at a time). Receipts: `documentation/evidence/2026-12-01/room_mode.json`.
+
+| Config | STT | TTS | E2E batch | Voice clone | Server errors |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| sequential EN→CS | faster-whisper large-v3-turbo | omnivoice | 21.22 s | yes (EN clone) | 0 |
+| sequential CS→EN | faster-whisper large-v3-turbo | omnivoice | 24.07 s | no | 0 |
+| concurrent (4 speakers, EN/CS alternating) | faster-whisper large-v3-turbo | omnivoice | 85.03 s wall | mixed | 0 |
+
+**Burst-in / burst-out vs per-fragment live latency.** The 21–24 s sequential and 85 s concurrent numbers are **batch E2E times for whole files** (~115 s EN, ~81 s CS of speech) on one serialized OmniVoice worker — they are not live per-fragment latency. The measured near-real-time path is per-fragment: first TTS chunk 0.842 s EN→CS, 1.074 s CS→EN, per-fragment input→output ~1 s, zero server errors. Room mode saturates at ~4 continuous speakers on one T4 because TTS is serial; more participants need a TTS pool or a faster GPU.
+
+Slovak spoken input stays dropped on this pipeline (`whisper-large-v3-turbo` WER 0.974 on CS/SK; Slovak fine-tune WER 0.25–0.32 > 0.2 gate) — CS is used instead; OmniVoice handles CS/SK as targets.

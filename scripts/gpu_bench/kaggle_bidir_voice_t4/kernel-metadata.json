@@ -1,0 +1,18 @@
+{
+  "id": "yegorby/bp-bidirectional-voice-test-t4",
+  "title": "BP Bidirectional Voice Test T4",
+  "code_file": "job.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "yegorby/bp-owner-scripts-20261107",
+    "yegorby/bp-owner-cs-20261110"
+  ],
+  "competition_sources": [],
+  "model_sources": [],
+  "category_ids": [],
+  "keywords": []
+}

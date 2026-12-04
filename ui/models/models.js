@@ -82,7 +82,14 @@ document.addEventListener('DOMContentLoaded', () => {
     rows.forEach((row) => {
       const item = document.createElement('div');
       item.className = 'tile';
-      item.innerHTML = '<span class="tile-label">' + escapeHtml(row.label) + '</span><span class="tile-value">' + escapeHtml(row.value) + '</span>';
+      const label = document.createElement('span');
+      label.className = 'tile-label';
+      label.textContent = row.label;
+      const value = document.createElement('span');
+      value.className = 'tile-value';
+      value.textContent = row.value;
+      item.appendChild(label);
+      item.appendChild(value);
       list.appendChild(item);
     });
     const v = $('#hwVerdict');
@@ -183,36 +190,47 @@ document.addEventListener('DOMContentLoaded', () => {
       models = models.filter((m) => (m.name + ' ' + m.id + ' ' + m.engine + ' ' + (m.languages || []).join(' ')).toLowerCase().includes(s));
     }
     models.sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0) || (a.size_mb || 0) - (b.size_mb || 0));
-    if (models.length === 0) { list.innerHTML = '<div class="empty">' + t('No models match.') + '</div>'; return; }
+    if (models.length === 0) { list.textContent = ''; const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = t('No models match.'); list.appendChild(empty); return; }
     models.forEach((m) => {
       const row = document.createElement('article');
       row.className = 'model-row';
-      const installed = m.installed ? '<span class="chip ok">' + t('Installed') + '</span>' : '';
+      const head = document.createElement('div'); head.className = 'model-head';
+      const h4 = document.createElement('h4'); h4.textContent = m.name || m.id; head.appendChild(h4);
+      const engine = document.createElement('span'); engine.className = 'engine'; engine.textContent = m.engine; head.appendChild(engine);
+      if (m.installed) { const chip = document.createElement('span'); chip.className = 'chip ok'; chip.textContent = t('Installed'); head.appendChild(chip); }
       const fitText = { good: t('Runs well'), ok: t('Runs'), 'too-heavy': t('Too heavy') }[m.fit] || m.fit;
       const fitCls = { good: 'ok', ok: 'warn', 'too-heavy': 'bad' }[m.fit] || '';
       const basis = m.fit_basis === 'measured' ? t('measured') : (m.fit_basis === 'untested' ? t('not tested on this target') : t('from specs'));
-      const fitBadge = '<span class="chip ' + fitCls + '">' + fitText + ' · ' + basis + '</span>';
-      const recommended = m.recommended ? '<span class="chip accent">' + t('Recommended') + '</span>' : '';
-      const facts = (m.measured || []).slice(0, 4).map((x) => '<span class="chip" title="' + escapeHtml(x.source || '') + '">' + escapeHtml((x.hardware || x.device || '') + ': ' + x.metric + ' ' + x.value) + '</span>').join('');
-      row.innerHTML =
-        '<div class="model-head"><h4>' + escapeHtml(m.name || m.id) + '</h4><span class="engine">' + escapeHtml(m.engine) + '</span>' + installed + fitBadge + recommended + '</div>' +
-        '<div class="model-meta">' +
-        (m.size_mb != null ? '<span>' + m.size_mb.toFixed(0) + ' MB</span>' : '') +
-        '<span>' + (m.devices || []).join(' · ') + '</span>' +
-        (m.streaming ? '<span>streaming</span>' : '') +
-        (m.clone ? '<span>cloning</span>' : '') +
-        '</div>' +
-        '<div class="model-actions">' +
-        (m.installed
-          ? '<button class="btn btn-primary" data-act="use" data-id="' + escapeHtml(m.id) + '">' + t('Use') + '</button>'
-          : '<button class="btn" data-act="install" data-id="' + escapeHtml(m.id) + '">' + t('Install') + '</button>') +
-        '<button class="btn" data-act="remove" data-id="' + escapeHtml(m.id) + '" ' + (m.installed ? '' : 'disabled') + '>' + t('Remove') + '</button>' +
-        '</div>' +
-        (m.licence ? '<p class="licence">' + t('Licence') + ': <a href="' + escapeHtml(m.licence.url || '#') + '" target="_blank" rel="noopener">' + escapeHtml(m.licence.label) + '</a></p>' : '') +
-        (m.when ? '<p class="model-when">' + escapeHtml(m.when) + '</p>' : (m.why ? '<p class="model-when">' + escapeHtml(m.why) + '</p>' : '')) +
-        (m.avoid_when ? '<p class="model-avoid">' + t('Avoid when') + ': ' + escapeHtml(m.avoid_when) + '</p>' : '') +
-        (facts ? '<div class="model-facts">' + facts + '</div>' : '') +
-        '<p class="model-note">' + escapeHtml(m.notes || '') + '</p>';
+      const fitBadge = document.createElement('span'); fitBadge.className = 'chip ' + fitCls; fitBadge.textContent = fitText + ' · ' + basis; head.appendChild(fitBadge);
+      if (m.recommended) { const chip = document.createElement('span'); chip.className = 'chip accent'; chip.textContent = t('Recommended'); head.appendChild(chip); }
+      row.appendChild(head);
+      const meta = document.createElement('div'); meta.className = 'model-meta';
+      if (m.size_mb != null) { const span = document.createElement('span'); span.textContent = m.size_mb.toFixed(0) + ' MB'; meta.appendChild(span); }
+      const devs = document.createElement('span'); devs.textContent = (m.devices || []).join(' · '); meta.appendChild(devs);
+      if (m.streaming) { const span = document.createElement('span'); span.textContent = 'streaming'; meta.appendChild(span); }
+      if (m.clone) { const span = document.createElement('span'); span.textContent = 'cloning'; meta.appendChild(span); }
+      row.appendChild(meta);
+      const actions = document.createElement('div'); actions.className = 'model-actions';
+      if (m.installed) { const b = document.createElement('button'); b.className = 'btn btn-primary'; b.dataset.act = 'use'; b.dataset.id = m.id; b.textContent = t('Use'); actions.appendChild(b); }
+      else { const b = document.createElement('button'); b.className = 'btn'; b.dataset.act = 'install'; b.dataset.id = m.id; b.textContent = t('Install'); actions.appendChild(b); }
+      const bRem = document.createElement('button'); bRem.className = 'btn'; bRem.dataset.act = 'remove'; bRem.dataset.id = m.id; bRem.disabled = !!m.installed; bRem.textContent = t('Remove'); actions.appendChild(bRem);
+      row.appendChild(actions);
+      if (m.licence) { const p = document.createElement('p'); p.className = 'licence'; p.textContent = t('Licence') + ': '; const a = document.createElement('a'); a.href = m.licence.url || '#'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = m.licence.label; p.appendChild(a); row.appendChild(p); }
+      if (m.when) { const p = document.createElement('p'); p.className = 'model-when'; p.textContent = m.when; row.appendChild(p); }
+      else if (m.why) { const p = document.createElement('p'); p.className = 'model-when'; p.textContent = m.why; row.appendChild(p); }
+      if (m.avoid_when) { const p = document.createElement('p'); p.className = 'model-avoid'; p.textContent = t('Avoid when') + ': ' + m.avoid_when; row.appendChild(p); }
+      const measured = (m.measured || []).slice(0, 4);
+      if (measured.length > 0) {
+        const factsDiv = document.createElement('div'); factsDiv.className = 'model-facts';
+        measured.forEach((x) => {
+          const chip = document.createElement('span'); chip.className = 'chip';
+          chip.title = x.source || '';
+          chip.textContent = (x.hardware || x.device || '') + ': ' + x.metric + ' ' + x.value;
+          factsDiv.appendChild(chip);
+        });
+        row.appendChild(factsDiv);
+      }
+      const pNote = document.createElement('p'); pNote.className = 'model-note'; pNote.textContent = m.notes || ''; row.appendChild(pNote);
       list.appendChild(row);
     });
   }
