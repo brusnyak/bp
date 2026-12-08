@@ -57,7 +57,25 @@ document.addEventListener('DOMContentLoaded', () => {
     return r.json();
   }
 
-  async function api(path, opts = {}) {
+  // Models is often the first page opened, so it must be able to start its own guest session.
+  let renewing = null; // one renewal shared by all requests that failed together
+  function guestToken() {
+    renewing = renewing || requestGuestToken().finally(() => { renewing = null; });
+    return renewing;
+  }
+
+  async function requestGuestToken() {
+    localStorage.removeItem('bp_token');
+    localStorage.removeItem('userToken');
+    const r = await fetch('/api/guest', { method: 'POST' });
+    if (!r.ok) return null;
+    const { token } = await r.json();
+    localStorage.setItem('userToken', token);
+    localStorage.setItem('bp_token', token);
+    return token;
+  }
+
+  async function api(path, opts = {}, retried = false) {
     if (MOCK) {
       const map = {
         '/hardware': 'hardware',
@@ -77,10 +95,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const headers = { ...(opts.headers || {}) };
     if (token) headers.Authorization = `Bearer ${token}`;
     const r = await fetch('/api' + path, { ...opts, headers });
-    if (r.status === 401 && token) {
-      localStorage.removeItem('bp_token');
-      localStorage.removeItem('userToken');
-      return api(path, opts);
+    if (r.status === 401 && !retried) {
+      // Another request may already have renewed the token while this one was in flight.
+      const current = localStorage.getItem('bp_token') || localStorage.getItem('userToken');
+      if ((current && current !== token) || await guestToken()) return api(path, opts, true);
     }
     const data = await r.json();
     if (!r.ok) {
