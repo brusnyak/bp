@@ -20,4 +20,4 @@ Take the first open item. Do not add features that no item asks for.
 
 ## Not decided
 
-- LHC lab audio integration: open questions are in `documentation/demo/LHC_HANDOFF.md`. Item 5 stays generic until they are answered.
+- Which room audio system to integrate with first. Item 5 stays generic until then.
