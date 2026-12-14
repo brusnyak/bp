@@ -7,10 +7,10 @@ Take the first open item. Do not add features that no item asks for.
 | # | Goal | Item | Check that proves it | State |
 |---|------|------|----------------------|-------|
 | 1 | demo | Models page recovers from an expired session | open with a stale token: language lists fill, no error | done |
-| 2 | demo | `make test` passes on the development Mac | `make test` (fails: `strategy_tests` expects `agree`, gets `agree_short`; CI is green) | open |
-| 3 | integrate | A bad provider reply is an error, never source text spoken as translation | test: empty and malformed MT replies raise a visible error | open |
-| 4 | integrate | Integration guide matches the real server | guide names no Node server or port 3000; every listed endpoint answers | open |
-| 5 | integrate | An outside program can translate a file end to end with only the guide | script using the public API: audio in, text and audio out | open |
+| 2 | demo | `make test` passes on the development Mac | `make test` (fails: `strategy_tests` expects `agree`, gets `agree_short`; CI is green) | done |
+| 3 | integrate | A bad provider reply is an error, never source text spoken as translation | test: empty and malformed MT replies raise a visible error | done |
+| 4 | integrate | Integration guide matches the real server | guide names no Node server or port 3000; every listed endpoint answers | done |
+| 5 | integrate | An outside program can translate a file end to end with only the guide | script using the public API: audio in, text and audio out | done |
 | 6 | models | "Ready" means a sample inference ran | install a model, then a broken one: only the first reports ready | open |
 | 7 | models | "Install and use route" also activates the route | browser check: route is active after install | open |
 | 8 | voice | Room mode speaks in the speaker's voice | test: the speaker reference reaches the room TTS call | open |
