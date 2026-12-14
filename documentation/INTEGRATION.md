@@ -55,7 +55,7 @@ Room mode is experimental. Model-free tests cover room logic, not the quality or
 
 ## HTTP, WebSocket, BYOK & Agent Integration
 
-The Node.js Express + WebSocket server runs on port **3000** by default (`npm run dev` or `npm start`) and serves iframe-compatible security headers so you can run it standalone, embedded inside another portal, or headlessly from external agents.
+The BP server is a single Python process (FastAPI + WebSocket, `make run`) on port **8000**, loopback only unless `BP_HOST=0.0.0.0`. Open it standalone, embed it in another portal, or drive it headlessly from a program or agent. A complete client in about 60 lines is `examples/translate_file.py`.
 
 ### 1. Live Runtime & Agent Configuration (`/api/config`)
 
@@ -63,10 +63,10 @@ Agents and the Models UI share the exact same live state (persisted in `config/r
 
 | Action | Endpoint | Notes |
 |---|---|---|
-| Discover schema & presets | `GET /api/config/schema` | Returns JSON Schema + preset definitions (`general_meeting`, `gemini_live_byok`, `fish_speech_cloning`, `cpu_low_latency`, `gpu_high_accuracy`, `presentation_broadcast`) |
+| Discover schema & presets | `GET /api/config/schema` | Returns JSON Schema + preset definitions (`near_realtime`, `voice_clone`, `nvidia_nim_mt`, `openrouter_mt`, `gemini_api`, `fish_speech_cloning`, `presentation_broadcast`; list them with `GET /api/config/schema`) |
 | Read live config | `GET /api/config` | Returns current VAD, pipeline, open engine/model identifiers, active provider, route, and room settings |
-| Patch live config | `PATCH /api/config` | Accepts nested JSON, dot-notation paths (e.g. `{"vad.silence_timeout_ms": 400}`), or `{ "preset": "gemini_live_byok" }` |
-| Apply preset | `POST /api/config/preset/:id` | Applies a named preset immediately without restart |
+| Patch live config | `PATCH /api/config` | Accepts nested JSON, dot-notation paths (e.g. `{"vad.silence_timeout_ms": 400}`), or `{ "preset": "gemini_api" }` |
+| Apply preset | `POST /api/config/preset/{id}` | Applies a named preset immediately without restart |
 | Reset defaults | `POST /api/config/reset` | Restores environment defaults |
 
 If `BP_CONFIG_TOKEN` is set in `.env`, mutating `/api/config` and `/api/providers` requires `Authorization: Bearer <BP_CONFIG_TOKEN>`.
@@ -75,10 +75,10 @@ If `BP_CONFIG_TOKEN` is set in `.env`, mutating `/api/config` and `/api/provider
 
 API keys are **never stored in browser storage or entered in UI forms**. Set keys in server environment variables (`.env`) and manage non-secret adapter bindings via `/api/providers`:
 
-- **Built-in adapters:** `local_modular` (no key), `gemini_live` (`GEMINI_API_KEY`), `fish_speech` (`FISH_API_KEY` or local Fish Speech sidecar), `openai_compatible` (`OPENAI_API_KEY` / `OPENAI_BASE_URL`, or keyless `http://localhost:11434/v1`), and `huggingface_hub` (`HF_TOKEN` for gated repos).
+- **Built-in adapters:** `local_modular` (no key), `gemini` (`GEMINI_API_KEY`), `fish_speech` (`FISH_API_KEY` or local Fish Speech sidecar), `openai_compatible` (`OPENAI_API_KEY` / `OPENAI_BASE_URL`, or keyless `http://localhost:11434/v1`), and `huggingface_hub` (`HF_TOKEN` for gated repos).
 - **Inspect status:** `GET /api/providers` returns `{ providers, active }` showing `configured: true/false` per adapter without ever returning secret values.
 - **Register a new sidecar or cloud adapter:** `POST /api/providers` accepts `{ id, label, kind, env_var, base_url, default_model, stages }` (raw `api_key`/`token`/`secret` fields are rejected with HTTP 400).
-- **Switch provider live:** `PATCH /api/config` with `{"provider": {"active_provider": "gemini_live", "fallback_to_local": true}}`.
+- **Switch provider live:** `PATCH /api/config` with `{"provider": {"active_provider": "gemini", "fallback_to_local": true}}`.
 
 ### 3. Dynamic Model Registration & Installation (`/api/models`)
 
@@ -95,12 +95,12 @@ New models (Hugging Face repos, local paths, Fish Speech checkpoints, or externa
 | Start a session | `POST /api/guest` returns `{token, guest_id}` with a distinct random ID and signed token |
 | Save a reference | `POST /api/voice-reference`, multipart `file`, Bearer token; WAV/M4A/MP3/WebM, max 15 MB and 60 s, at most five local files; returns `{name}` |
 | List / delete references | `GET /api/voice-reference` and `DELETE /api/voice-reference?name=FILENAME` (Bearer token) |
-| Connect | `ws://HOST:3000/ws?token=TOKEN` (or `wss://` behind TLS proxy) |
+| Connect | `ws://HOST:8000/ws?token=TOKEN` (or `wss://` behind TLS proxy) |
 | Configure | Send JSON `{"type":"config_update","source_lang":"en","target_lang":"sk","tts_model_choice":"piper"}`; wait for `models_loading_status` |
 | Start | Send `{"type":"start"}`, then binary **16 kHz mono float32 PCM** frames |
 | Receive | JSON `transcription_result` (`transcribed`) and `translation_result` (`translated`, `provider`), plus binary WAV audio |
 | Stop | Send `{"type":"stop"}` and clear the client's playback queue |
-| Create a broadcast room | Authenticated `POST /api/room` returns `room_id`, `listen_path`, and `listen_url`; `GET /api/room/:id/qr` returns an SVG QR code |
+| Create a broadcast room | Authenticated `POST /api/room` returns `room_id`, `listen_path`, and `listen_url`; `GET /api/room/{id}/qr` returns an SVG QR code |
 | Listen / Collab room | `/ws/listen?room=ID&lang=sk&token=TOKEN` for 1-to-N; `/ws/room?room=ID&token=TOKEN` for N-to-N bidirectional meeting rooms |
 
 Keep tokens out of logs and shared URLs. Preinstall assets or confirm `configured: true` on the active provider before capture.
