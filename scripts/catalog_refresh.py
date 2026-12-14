@@ -33,7 +33,7 @@ OPUS_MT_URL = ("https://huggingface.co/api/models?author=Helsinki-NLP&"
 WHISPER_URL = ("https://huggingface.co/api/models?author=Systran&"
                "search=faster-whisper&limit=50&full=false")
 HTTP_TIMEOUT = 60
-MAX_OPUS_PAGES = 5
+MAX_OPUS_PAGES = 30  # ~1500 repos today; 5 pages silently dropped pairs such as en-pl
 
 
 def _load_json_file(path):
@@ -67,16 +67,15 @@ def _piper_voices():
     """Turn Piper voices.json into catalog model entries (stage tts)."""
     models = []
     resp, _ = _http_get_json(PIPER_VOICES_URL)
-    voices = resp if isinstance(resp, list) else []
-    for v in voices:
+    for v in (resp.values() if isinstance(resp, dict) else []):  # keyed by voice name
         key = v.get("key")
         lang = v.get("language") or {}
-        code = lang.get("code")
+        code = lang.get("family") or lang.get("code")  # "sk", not "sk_SK": route plans match on "sk"
         files = v.get("files") or {}
-        onnx = None
+        onnx, onnx_path = None, None
         for path, finfo in files.items():
             if isinstance(finfo, dict) and path.endswith(".onnx"):
-                onnx = finfo
+                onnx, onnx_path = finfo, path
                 break
         if not key or not code or not onnx:
             continue
@@ -102,7 +101,7 @@ def _piper_voices():
             "source": {
                 "kind": "piper",
                 "repo": "rhasspy/piper-voices",
-                "files": {key: {"path": key + ".onnx",
+                "files": {onnx_path: {"path": onnx_path,
                                 "size_bytes": onnx.get("size_bytes"),
                                 "md5_digest": onnx.get("md5_digest")}},
             },
@@ -130,7 +129,7 @@ def _opus_mt_pairs():
                 rest = parts[len("opus-mt-"):]
                 src, tgt = rest.split("-", 1)
                 models.append({
-                    "id": f"Helsinki-NLP--{repo_id.replace('/', '--')}",
+                    "id": repo_id.replace("/", "--"),
                     "stage": "mt",
                     "name": f"Opus-MT {src}->{tgt}",
                     "engine": "opus-mt",

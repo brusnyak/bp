@@ -203,8 +203,27 @@ def target_tts_engine(engine: str, target: str) -> str:
               "de": "piper_generic_de", "fr": "piper_generic_fr"}
     if target in voices:
         return voices[target]
+    # A voice installed from the catalog (piper_models/pl_PL-gosia-medium.onnx for "pl").
+    import glob
+    installed = sorted(glob.glob(os.path.join(_REPO_ROOT, "backend", "tts", "piper_models", f"{glob.escape(target)}_*.onnx")))
+    if target and installed:
+        return _register_piper_voice(os.path.basename(installed[0])[:-len(".onnx")])
     # Safe fallback for any other target — never crash, never silent failure.
     return "piper_generic_en"
+
+
+def _register_piper_voice(voice: str) -> str:
+    """Register one downloaded Piper voice as a TTS engine (once) and return its key."""
+    _ensure_repo_on_path()
+    from backend.tts.base import TTS_ENGINES, PiperTTS, hardware
+    key = f"piper:{voice}"
+    if key not in TTS_ENGINES:
+        TTS_ENGINES[key] = lambda: PiperTTS(model_id=voice, device=hardware.detect_backend("tts_baseline"))
+        register(Capability(key, "tts", factory=_tts_factory(key), probe=_in_tts(key), devices=("cpu",),
+                            streaming=True, license="gpl-3.0",
+                            license_note="Piper runtime is GPL-3.0-or-later; check the voice's own licence",
+                            resource="~60 MB per voice", notes="downloaded from the model catalog"))
+    return key
 
 
 def _tts_factory(key: str) -> Callable[[], object]:

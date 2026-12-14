@@ -129,3 +129,17 @@ def test_endpoints_via_testclient():
     r = client.delete("/api/models/nope-not-installed")
     assert r.status_code == 404
     app.dependency_overrides.clear()
+
+
+def test_piper_voices_json_is_a_dict_keyed_by_voice(monkeypatch):
+    from scripts import catalog_refresh as cr
+
+    path = "pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx"
+    payload = {"pl_PL-gosia-medium": {"key": "pl_PL-gosia-medium",
+                                      "language": {"code": "pl_PL", "family": "pl"},
+                                      "files": {path: {"size_bytes": 1, "md5_digest": "x"}}}}
+    monkeypatch.setattr(cr, "_http_get_json", lambda url: (payload, {}))
+    (m,) = cr._piper_voices()
+    assert m["id"] == "piper-pl_PL-gosia-medium"
+    assert m["languages"] == ["pl"]
+    assert m["source"]["files"][path]["path"] == path
