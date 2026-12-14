@@ -747,6 +747,10 @@ class ProviderSTTAdapter:
         return [_Segment(text, 0.0, dur_s, words=words)]
 
 
+class ProviderReplyError(RuntimeError):
+    """A provider answered with nothing usable. Never fall back to the source text."""
+
+
 class ProviderMTAdapter:
     """OpenAI-compatible `/chat/completions` translator for NVIDIA NIM, OpenRouter, Gemini, Ollama, vLLM, and custom APIs."""
 
@@ -786,13 +790,22 @@ class ProviderMTAdapter:
         }
         url = f"{self.base_url}/chat/completions"
         req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        with _HTTP_OPENER.open(req, timeout=20) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        choices = data.get("choices") or []
+        try:
+            with _HTTP_OPENER.open(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as e:
+            raise ProviderReplyError(f"{self.provider_id}: reply is not valid JSON ({e})") from e
+        except urllib.error.URLError as e:
+            raise ProviderReplyError(f"{self.provider_id}: request failed ({e})") from e
+        choices = data.get("choices") if isinstance(data, dict) else None
         out = ""
-        if choices:
-            out = ((choices[0].get("message") or {}).get("content") or "").strip()
-        return out or text, time.perf_counter() - t0
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            msg = choices[0].get("message")
+            content = msg.get("content") if isinstance(msg, dict) else None
+            out = content.strip() if isinstance(content, str) else ""
+        if not out:
+            raise ProviderReplyError(f"{self.provider_id}: empty or malformed translation reply")
+        return out, time.perf_counter() - t0
 
 
 class FishSpeechAPITTS:

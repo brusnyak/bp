@@ -2202,11 +2202,17 @@ async def _process_speech_segment_pipeline(
                 await safe_send("error", {"type": "error", "message": f"MT model for {source_lang}-{target_lang} not initialized. Skipping translation."})
                 return
             mt_start_time = time.perf_counter()
-            if pretranscribed is not None:   # already inside mt_call_lock
-                translated_text, _ = await loop.run_in_executor(None, lambda: main_mt_model.translate(transcribed_text, source_lang, target_lang))
-            else:   # one translator instance: never two executor threads at once
-                async with session_data.setdefault("mt_call_lock", asyncio.Lock()):
+            from backend.providers import ProviderReplyError
+            try:
+                if pretranscribed is not None:   # already inside mt_call_lock
                     translated_text, _ = await loop.run_in_executor(None, lambda: main_mt_model.translate(transcribed_text, source_lang, target_lang))
+                else:   # one translator instance: never two executor threads at once
+                    async with session_data.setdefault("mt_call_lock", asyncio.Lock()):
+                        translated_text, _ = await loop.run_in_executor(None, lambda: main_mt_model.translate(transcribed_text, source_lang, target_lang))
+            except ProviderReplyError as e:   # never speak the source text as if it were the translation
+                logging.error(f"Backend: Session {client_info}: {e}")
+                await safe_send("error", {"type": "error", "message": f"Translation failed: {e}"})
+                return
             mt_total_time = time.perf_counter() - mt_start_time
             websocket.timestamps["mt_end"].append(time.perf_counter())
         else:
