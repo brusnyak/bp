@@ -2928,6 +2928,8 @@ async def handle_audio_stream(websocket: WebSocket, token: Optional[str] = None)
                             else:
                                 logging.info(f"Backend: Session {client_info}: Configuration updated, but no model re-initialization needed.")
                                 await websocket.send_text(json.dumps({"type": "status", "message": "Configuration updated."}))
+                                # the page waits for this ack after any settings change; without it Start hangs for 120 s
+                                await websocket.send_text(json.dumps({"type": "models_loading_status", "fully_loaded": True, "route_status": session_data.get("route_status")}))
                 elif "bytes" in message:
                     if not session_data.get("capture_active"):
                         continue
