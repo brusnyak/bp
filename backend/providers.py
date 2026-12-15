@@ -816,7 +816,6 @@ class FishSpeechAPITTS:
 
     SUPPORTS_CLONING = True
     REQUIRES_SPEAKER_WAV = False
-    SUPPORTS_STREAMING = False
     SUPPORTS_PROSODY = False
     LANGUAGE_OVERRIDES: Dict[str, str] = {}
     sample_rate = 44100
@@ -835,6 +834,75 @@ class FishSpeechAPITTS:
         self.base_url = _effective_base_url(prov, base_url)
         self._ref_cache: Dict[str, str] = {}
 
+    SUPPORTS_STREAMING = True
+
+    def _voice_id_for(self, speaker_wav_path: str) -> str:
+        """Fish rejects inline JSON references, so the speaker's clip becomes a private saved voice (POST /model, free), once per
+        distinct clip: cached in memory and in cache/fish_voices.json keyed by the clip's SHA-256."""
+        import hashlib
+        with open(speaker_wav_path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        if digest in self._ref_cache:
+            return self._ref_cache[digest]
+        cache_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cache", "fish_voices.json")
+        try:
+            with open(cache_path, encoding="utf-8") as f:
+                known = json.load(f)
+        except (OSError, ValueError):
+            known = {}
+        if digest not in known:
+            clip = base64.b64decode(_reference_clip_b64(speaker_wav_path, max_s=60.0))
+            boundary = uuid.uuid4().hex
+            parts = []
+            for k, v in (("type", "tts"), ("title", f"bp-{digest[:10]}"), ("visibility", "private"), ("train_mode", "fast")):
+                parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="voices"; filename="ref.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode() + clip + b"\r\n")
+            parts.append(f"--{boundary}--\r\n".encode())
+            headers = _resolve_auth_headers(self.provider)
+            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+            base = self.base_url[: -len("/v1/tts")] if self.base_url.endswith("/v1/tts") else self.base_url.rstrip("/")
+            req = urllib.request.Request(f"{base}/model", data=b"".join(parts), headers=headers, method="POST")
+            try:
+                with _HTTP_OPENER.open(req, timeout=120) as resp:
+                    vid = json.loads(resp.read().decode("utf-8")).get("_id")
+            except (urllib.error.URLError, ValueError) as e:
+                raise ProviderReplyError(f"{self.provider_id}: could not create a voice from the reference clip ({e})") from e
+            if not vid:
+                raise ProviderReplyError(f"{self.provider_id}: voice creation returned no id")
+            known[digest] = vid
+            os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+            with open(cache_path, "w", encoding="utf-8") as f:
+                json.dump(known, f)
+        self._ref_cache[digest] = known[digest]
+        return known[digest]
+
+    def _open(self, text: str, speaker_wav_path: Optional[str], fmt: str):
+        headers = _resolve_auth_headers(self.provider)
+        headers["Content-Type"] = "application/json"
+        if "fish.audio" in self.base_url:
+            headers["model"] = self.model  # s3-pro-free = same model at $0 (fair use); s3-pro bills $15 per M UTF-8 bytes
+        payload: Dict[str, Any] = {"text": text, "format": fmt, "latency": "balanced"}
+        if fmt == "pcm":
+            payload["sample_rate"] = self.sample_rate
+        if self.reference_id:   # saved voice (POST /model): no audio upload per request, fastest and cheapest
+            payload["reference_id"] = self.reference_id
+        elif speaker_wav_path and os.path.exists(speaker_wav_path):
+            payload["reference_id"] = self._voice_id_for(speaker_wav_path)
+        tts_url = self.base_url if self.base_url.endswith("/tts") else f"{self.base_url}/v1/tts"
+        req = urllib.request.Request(tts_url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        try:
+            return _HTTP_OPENER.open(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            raise ProviderReplyError(f"{self.provider_id}: speech request failed HTTP {e.code} {e.read().decode('utf-8', 'replace')[:200]}") from e
+        except urllib.error.URLError as e:
+            raise ProviderReplyError(f"{self.provider_id}: speech request failed ({e})") from e
+
+    def synthesize_stream(self, text: str, language: str = "en", speaker_wav_path: Optional[str] = None,
+                          chunk_s: float = 0.25, **_kw):
+        """Chunked 44.1 kHz PCM: first audio about 0.6 s after the request on s3-pro-free (measured 2026-12-15)."""
+        with self._open(text, speaker_wav_path, "pcm") as resp:
+            yield from _pcm_chunks(resp, self.sample_rate, chunk_s, self.provider_id)
+
     def synthesize(
         self,
         text: str,
@@ -843,29 +911,7 @@ class FishSpeechAPITTS:
         output_path: Optional[str] = None,
     ) -> Tuple[Any, int, float]:
         t0 = time.perf_counter()
-        headers = _resolve_auth_headers(self.provider)
-        headers["Content-Type"] = "application/json"
-        if "fish.audio" in self.base_url:
-            headers["model"] = self.model  # s3-pro-free = same model at $0 (fair use); s3-pro bills $15 per M UTF-8 bytes
-
-        payload: Dict[str, Any] = {
-            "text": text,
-            "format": "wav",
-            "latency": "balanced",
-        }
-        if self.reference_id:   # saved voice (POST /model): no audio upload per request, fastest and cheapest
-            payload["reference_id"] = self.reference_id
-        elif speaker_wav_path and os.path.exists(speaker_wav_path):
-            b64 = self._ref_cache.get(speaker_wav_path)
-            if b64 is None:
-                with open(speaker_wav_path, "rb") as f:
-                    b64 = base64.b64encode(f.read()).decode("ascii")
-                self._ref_cache[speaker_wav_path] = b64
-            payload["references"] = [{"audio": b64, "text": ""}]
-
-        tts_url = self.base_url if self.base_url.endswith("/tts") else f"{self.base_url}/v1/tts"
-        req = urllib.request.Request(tts_url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        with _HTTP_OPENER.open(req, timeout=30) as resp:
+        with self._open(text, speaker_wav_path, "wav") as resp:
             raw = resp.read()
         audio, sr = _wav_bytes_to_numpy(raw)
         self.sample_rate = sr
@@ -950,6 +996,29 @@ def _reference_clip_b64(path: str, max_s: float = 20.0) -> str:
         return base64.b64encode(out.stdout).decode("ascii")
 
 
+def _pcm_chunks(resp, sample_rate: int, chunk_s: float, who: str):
+    """Yield float32 chunks from a chunked raw PCM s16le mono HTTP body; an odd trailing byte is carried, never lost."""
+    import numpy as np
+    step = int(sample_rate * chunk_s) * 2
+    pending, got = b"", 0
+    while True:
+        block = resp.read(step)
+        if not block:
+            break
+        pending += block
+        n = len(pending) - (len(pending) % 2)
+        if n >= step:
+            got += n
+            yield np.frombuffer(pending[:n], dtype="<i2").astype(np.float32) / 32768.0
+            pending = pending[n:]
+    n = len(pending) - (len(pending) % 2)
+    if n:
+        got += n
+        yield np.frombuffer(pending[:n], dtype="<i2").astype(np.float32) / 32768.0
+    if not got:
+        raise ProviderReplyError(f"{who}: empty audio stream")
+
+
 class OpenRouterTTS:
     """OpenRouter `/audio/speech` (Fish Audio S3 Pro free by default). Stateless voice cloning: the speaker's clip is sent with
     every request as `input_references`. Streams chunked raw PCM (SSE is not offered for the free Fish endpoint)."""
@@ -1006,26 +1075,8 @@ class OpenRouterTTS:
     def synthesize_stream(self, text: str, language: str = "en", speaker_wav_path: Optional[str] = None,
                           chunk_s: float = 0.25, **_kw):
         """Yield float32 chunks as the provider sends them (first audio before the phrase is finished)."""
-        import numpy as np
-        step = int(self.sample_rate * chunk_s) * 2
-        pending, got = b"", 0
         with self._request(text, speaker_wav_path, "pcm") as resp:
-            while True:
-                block = resp.read(step)
-                if not block:
-                    break
-                pending += block
-                n = len(pending) - (len(pending) % 2)
-                if n >= step:
-                    got += n
-                    yield np.frombuffer(pending[:n], dtype="<i2").astype(np.float32) / 32768.0
-                    pending = pending[n:]
-        n = len(pending) - (len(pending) % 2)
-        if n:
-            got += n
-            yield np.frombuffer(pending[:n], dtype="<i2").astype(np.float32) / 32768.0
-        if not got:
-            raise ProviderReplyError(f"{self.provider_id}: empty audio stream")
+            yield from _pcm_chunks(resp, self.sample_rate, chunk_s, self.provider_id)
 
 
 def resolve_tts_for_provider(provider_id: str, model_id: Optional[str] = None, base_url: Optional[str] = None):

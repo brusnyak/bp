@@ -2,6 +2,7 @@
 """Translate an audio file through a running BP server using only the public API.
 
     python examples/translate_file.py in.wav --source en --target sk --out out.wav
+    python examples/translate_file.py in.wav --source en --target sk --tts openrouter_tts_api --voice me.wav
     BP_URL=http://host:8000 python examples/translate_file.py in.wav --source sk --target en
 
 Flow (see documentation/INTEGRATION.md section 4): POST /api/guest -> WS /ws?token=
@@ -27,6 +28,11 @@ def load(path):
     return np.concatenate([x, np.zeros(int(RATE * 2), np.float32)])  # trailing silence closes the last segment
 
 
+def frag(m, key):
+    """Final results, plus committed fragments (non-final, ending in "...": their audio was already spoken)."""
+    return m.get("is_final", True) or m[key].rstrip().endswith("...")
+
+
 async def run(a):
     base = os.environ.get("BP_URL", "http://localhost:8000").rstrip("/")
     ctx = ssl._create_unverified_context() if base.startswith("https") else None
@@ -35,6 +41,14 @@ async def run(a):
     audio, src_text, dst_text, wavs, errors = load(a.input), [], [], [], []
     async with websockets.connect(ws_url, max_size=None, ssl=ctx) as ws:
         cfg = {"type": "config_update", "source_lang": a.source, "target_lang": a.target}
+        if a.voice:   # upload a reference clip once, then speak the translation in that voice (needs a cloning engine, e.g. --tts openrouter_tts_api)
+            import uuid
+            b = uuid.uuid4().hex
+            body = (f"--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{os.path.basename(a.voice)}\"\r\n"
+                    f"Content-Type: application/octet-stream\r\n\r\n").encode() + open(a.voice, "rb").read() + f"\r\n--{b}--\r\n".encode()
+            r = urllib.request.Request(base + "/api/voice-reference", data=body, method="POST",
+                                       headers={"Authorization": f"Bearer {tok}", "Content-Type": f"multipart/form-data; boundary={b}"})
+            cfg["speaker_wav_path"] = json.load(urllib.request.urlopen(r, context=ctx))["name"]
         if a.tts: cfg["tts_model_choice"] = a.tts
         await ws.send(json.dumps(cfg))
         while True:  # wait for models
@@ -50,8 +64,8 @@ async def run(a):
                 if isinstance(m, bytes): wavs.append(m); continue
                 m = json.loads(m)
                 t = m.get("type")
-                if t == "transcription_result" and m.get("is_final", True) and m.get("transcribed"): src_text.append(m["transcribed"])
-                elif t == "translation_result" and m.get("is_final", True) and m.get("translated"): dst_text.append(m["translated"])
+                if t == "transcription_result" and m.get("transcribed") and frag(m, "transcribed"): src_text.append(m["transcribed"].rstrip(".").strip() if not m.get("is_final", True) else m["transcribed"])
+                elif t == "translation_result" and m.get("translated") and frag(m, "translated"): dst_text.append(m["translated"].rstrip(".").strip() if not m.get("is_final", True) else m["translated"])
                 elif t == "error": errors.append(m.get("message"))
         task = asyncio.create_task(reader())
         for i in range(0, len(audio), FRAME // 2):
@@ -79,6 +93,7 @@ async def run(a):
 p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 p.add_argument("input"); p.add_argument("--source", required=True); p.add_argument("--target", required=True)
 p.add_argument("--out", default="translated.wav"); p.add_argument("--tts", help="engine id, e.g. piper")
+p.add_argument("--voice", help="reference clip of the voice to speak in (WAV/M4A/MP3, max 60 s)")
 p.add_argument("--timeout", type=float, default=120); p.add_argument("--settle", type=float, default=60, help="max seconds to wait for results after the audio is sent")
 p.add_argument("--idle", type=float, default=4, help="seconds of silence from the server that mean it has finished")
 asyncio.run(run(p.parse_args()))

@@ -1,5 +1,5 @@
 """Fish Audio adapter: free model by default, saved voice preferred, never a paid model by accident."""
-import io, json, wave
+import io, json, os, wave
 import numpy as np
 from backend import providers
 
@@ -67,3 +67,23 @@ def test_openrouter_tts_empty_reply_is_an_error(monkeypatch):
     monkeypatch.setattr(providers._HTTP_OPENER, "open", lambda req, timeout=0: _R(b""))
     with pytest.raises(providers.ProviderReplyError):
         list(providers.resolve_tts_for_provider("openrouter").synthesize_stream("Ahoj", "sk"))
+
+
+def test_fish_clip_becomes_a_saved_voice_once(monkeypatch, tmp_path):
+    import soundfile as sf
+    for k in ("FISH_MODEL", "FISH_REFERENCE_ID", "FISHAUDIO_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("FISH_API_KEY", "x")
+    ref = tmp_path / "me.wav"; sf.write(str(ref), np.zeros(24000, np.float32) + 0.01, 24000)
+    calls = []
+    def fake(req, timeout=0):
+        calls.append(req.full_url)
+        if req.full_url.endswith("/model"):
+            return _R(json.dumps({"_id": "voice123"}).encode())
+        calls.append(json.loads(req.data).get("reference_id"))
+        return _R(np.zeros(8820, np.int16).tobytes())
+    monkeypatch.setattr(providers._HTTP_OPENER, "open", fake)
+    monkeypatch.setattr(providers, "__file__", str(tmp_path / "backend" / "providers.py"))   # keeps cache/fish_voices.json in tmp
+    t = providers.FishSpeechAPITTS()
+    list(t.synthesize_stream("Ahoj", "sk", str(ref))); list(t.synthesize_stream("Znova", "sk", str(ref)))
+    assert sum(1 for c in calls if str(c).endswith("/model")) == 1 and calls.count("voice123") == 2
