@@ -77,7 +77,9 @@ def test_plan_route_en_sk():
     assert isinstance(plan["total_mb"], (int, float))
 
 
-def test_plan_route_pivot_when_no_direct():
+def test_plan_route_pivot_when_no_direct(monkeypatch):
+    import backend.catalog as _c
+    monkeypatch.setattr(_c, "load_live_cache", lambda: [])   # a refreshed machine cache may hold a direct fr-sk model
     # pair with no direct MT -> pivot flagged
     plan = plan_route("fr", "sk", FAKE_HW)
     assert plan["pivot"] is True
