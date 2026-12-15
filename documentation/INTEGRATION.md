@@ -87,6 +87,18 @@ New models (Hugging Face repos, local paths, Fish Speech checkpoints, or externa
 - `POST /api/models` (Bearer guest token) with `{ "stage": "tts", "source_kind": "hf", "engine": "fish_speech", "languages": ["en", "sk"], "ref": "fishaudio/fish-speech-1.5", "install": true }` registers the model persistently in `config/custom-models.json` and immediately queues installation.
 - `POST /api/models/install` also accepts ad-hoc Hugging Face `owner/repo` IDs directly in `{ "ids": [...] }`.
 
+### Fish Audio: voice cloning without spending credit
+
+Checked against the Fish Audio docs and a real run on 2026-12-15.
+
+- **Free test model:** send header `model: s3-pro-free` (BP's default for the `fish_speech` provider). Same model as `s3-pro`, `$0` under fair use, no `latency: "low"`. `s3-pro` costs `$15` per million UTF-8 bytes (about 12 hours of speech), so `$1` of API credit is roughly 48 minutes. Web-app credits (for example the 8,000 shown on the account) are a separate balance and do not pay for the API.
+- **Clone once, reuse the id:** `POST https://api.fish.audio/model` with form fields `type=tts`, `title`, `visibility=private`, `train_mode=fast`, `voices=@clean_mono_clip.wav` (30-60 s of clean speech is plenty; the language of the clip does not limit the output language). The reply's `_id` is the voice id. Cloning cost nothing in the run above. Then export `FISH_REFERENCE_ID=<id>`; BP sends it as `reference_id`, so no audio is uploaded per request.
+- **Keys:** `FISH_API_KEY` or `FISHAUDIO_API_KEY` in the server environment, never in the UI. `FISH_MODEL` overrides the model.
+- **Check the balance** before and after a test: `GET https://api.fish.audio/wallet/self/api-credit` (field `credit`).
+- **Speech to text:** `transcribe-2-pro` is `$0.16` per audio hour (header `model: transcribe-2-pro`; a missing or wrong header is billed as `transcribe-1` at `$0.36`). BP does not use it; local Whisper/Nemotron is free.
+- **OpenRouter** serves Fish models too (`fish-audio/s2.1-pro`, `s3-pro`, `drama-3`), cloning through `input_references`, but its public speech catalog lists no free Fish model. Use the direct API for development.
+- Measured: 5.1 s of Slovak in 3.8 s (first byte 2.3 s) on the free model with a non-streaming request. Streaming and the paid tier were not measured.
+
 ### 4. Core Session & Streaming Contract
 
 | Step | Contract |

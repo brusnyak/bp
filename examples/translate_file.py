@@ -57,9 +57,16 @@ async def run(a):
         for i in range(0, len(audio), FRAME // 2):
             await ws.send(audio[i:i + FRAME // 2].astype("<f4").tobytes())
             await asyncio.sleep(0.02)  # faster than real time is fine; keep the socket fed
+        # Let queued segments finish before stopping: wait until the server has been quiet for --idle seconds.
+        loop, quiet_since, seen = asyncio.get_running_loop(), None, -1
+        deadline = loop.time() + a.settle
+        while loop.time() < deadline and not task.done():
+            n = len(src_text) + len(dst_text) + len(wavs)
+            if n != seen: seen, quiet_since = n, loop.time()
+            elif n and loop.time() - quiet_since > a.idle: break
+            await asyncio.sleep(0.25)
         await ws.send(json.dumps({"type": "stop"}))
-        try: await asyncio.wait_for(task, a.settle)
-        except (asyncio.TimeoutError, websockets.ConnectionClosed): pass
+        task.cancel()
     if errors: sys.exit("server error: " + "; ".join(map(str, errors)))
     print("source:    ", " ".join(src_text)); print("translated:", " ".join(dst_text))
     if not dst_text or not wavs: sys.exit("no translation or no audio came back")
@@ -72,5 +79,6 @@ async def run(a):
 p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 p.add_argument("input"); p.add_argument("--source", required=True); p.add_argument("--target", required=True)
 p.add_argument("--out", default="translated.wav"); p.add_argument("--tts", help="engine id, e.g. piper")
-p.add_argument("--timeout", type=float, default=120); p.add_argument("--settle", type=float, default=15)
+p.add_argument("--timeout", type=float, default=120); p.add_argument("--settle", type=float, default=60, help="max seconds to wait for results after the audio is sent")
+p.add_argument("--idle", type=float, default=4, help="seconds of silence from the server that mean it has finished")
 asyncio.run(run(p.parse_args()))
