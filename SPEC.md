@@ -15,8 +15,8 @@ Take the first open item. Do not add features that no item asks for.
 | 7 | models | "Install and use route" also activates the route | browser check: route is active after install | done |
 | 8 | voice | Room mode speaks in the speaker's voice | test: the speaker reference reaches the room TTS call | done |
 | 9 | voice | Room queues are bounded | test: overload drops or skips, delay stops growing | done |
-| 10 | voice | Delay and voice likeness measured with the speaker's own voice, local and API | saved benchmark receipt; a listening review accepts | partly: delay measured with the speaker's own voice through the API (documentation/demo/LIVE_RUN_2026-12-15.md); likeness needs a listening review |
-| 11 | demo | Every visible control on Live, Presentation, Room, Models does what it says | browser sweep, one line per control | partly: five pages swept and the Live page driven with a recorded clip as microphone, no JS errors; no per-control line list, no physical microphone |
+| 10 | voice | Delay and voice likeness measured with the speaker's own voice, local and API | saved benchmark receipt; a listening review accepts | partly: delay measured with the speaker's own voice through the API (documentation/demo/LIVE_RUN_2026-12-15.md); likeness needs a listening review; physical-microphone run and 8-run streaming comparison added 2026-12-15 (LIVE_RUN doc, second run) |
+| 11 | demo | Every visible control on Live, Presentation, Room, Models does what it says | browser sweep, one line per control | partly: five pages swept and the Live page driven with a recorded clip as microphone, no JS errors; no per-control line list; physical microphone tried on Live (EN to SK), found and fixed the 120 s Start hang |
 
 ## Not decided
 
