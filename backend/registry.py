@@ -197,6 +197,8 @@ def target_tts_engine(engine: str, target: str) -> str:
         return "fish_speech_api"
     if engine == "openai_compatible":
         return "openai_tts_api"
+    if engine == "openrouter":
+        return "openrouter_tts_api"
     if engine != "piper":
         return engine
     voices = {"sk": "piper_generic_sk", "cs": "piper", "en": "piper_generic_en",
@@ -580,6 +582,11 @@ def _register_optional() -> list:
         devices=("cpu",), streaming=False, license="commercial-ok",
         license_note="Client calls Fish Audio Cloud or self-hosted Fish Speech server",
         resource="network API / sidecar", notes="Zero-shot cloning via FISH_API_KEY or FISH_BASE_URL."))
+    entries.append(Capability(
+        "openrouter_tts_api", "tts", factory=_tts_factory("openrouter_tts_api"), probe=_in_tts("openrouter_tts_api"),
+        devices=("cpu",), streaming=True, license="commercial-ok",
+        license_note="Client for OpenRouter /audio/speech (Fish Audio S3 Pro free by default)",
+        resource="network API", notes="Stateless cloning from the speaker's clip and chunked PCM streaming via OPENROUTER_API_KEY."))
     entries.append(Capability(
         "openai_tts_api", "tts", factory=_tts_factory("openai_tts_api"), probe=_in_tts("openai_tts_api"),
         devices=("cpu",), streaming=False, license="commercial-ok",

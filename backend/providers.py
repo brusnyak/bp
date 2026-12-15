@@ -180,10 +180,10 @@ def _builtin_providers() -> List[Dict[str, Any]]:
             "base_url": "https://openrouter.ai/api/v1",
             "env_var": "OPENROUTER_API_KEY",
             "default_model": "google/gemini-2.5-flash",
-            "stages": ["mt"],
-            "clone": False,
+            "stages": ["mt", "tts"],
+            "clone": True,
             "builtin": True,
-            "notes": "Single OpenAI-compatible gateway to Qwen, Gemini, Llama, Mistral, and Claude for MT.",
+            "notes": "One key for MT (Qwen, Gemini, Llama, Mistral, Claude) and for cloned speech: TTS model fish-audio/s3-pro:free (OPENROUTER_TTS_MODEL), stateless cloning from the speaker's clip, chunked streaming.",
         },
         {
             "id": "gemini",
@@ -931,12 +931,111 @@ class ProviderOpenAITTS:
         return audio, sr, dt
 
 
+def _reference_clip_b64(path: str, max_s: float = 20.0) -> str:
+    """Base64 of a mono 16-bit WAV (first `max_s` seconds) from any audio file: keeps stateless clone requests small."""
+    import subprocess
+    try:
+        import soundfile as sf
+        data, sr = sf.read(path, dtype="int16", always_2d=True, frames=int(max_s * 48000))
+        data = data.mean(axis=1).astype("int16")[: int(max_s * sr)]
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(data.tobytes())
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        out = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-t", str(max_s), "-ac", "1", "-ar", "24000", "-f", "wav", "-"],
+                             capture_output=True, timeout=60)
+        if out.returncode != 0 or not out.stdout:
+            raise ProviderReplyError(f"cannot read voice reference {os.path.basename(path)}")
+        return base64.b64encode(out.stdout).decode("ascii")
+
+
+class OpenRouterTTS:
+    """OpenRouter `/audio/speech` (Fish Audio S3 Pro free by default). Stateless voice cloning: the speaker's clip is sent with
+    every request as `input_references`. Streams chunked raw PCM (SSE is not offered for the free Fish endpoint)."""
+
+    SUPPORTS_CLONING = True
+    REQUIRES_SPEAKER_WAV = False
+    SUPPORTS_STREAMING = True
+    SUPPORTS_PROSODY = False
+    LANGUAGE_OVERRIDES: Dict[str, str] = {}
+    sample_rate = 44100   # Fish PCM on OpenRouter is 44.1 kHz mono s16le (measured: 438272 bytes for 4.97 s)
+
+    def __init__(self, provider_id: str = "openrouter", model_id: Optional[str] = None, base_url: Optional[str] = None):
+        prov = get_provider(provider_id)
+        if prov is None:
+            raise ValueError(f"Unknown TTS provider '{provider_id}'")
+        self.provider = prov
+        self.provider_id = provider_id
+        self.model = model_id or os.environ.get("OPENROUTER_TTS_MODEL", "").strip() or "fish-audio/s3-pro:free"
+        self.base_url = _effective_base_url(prov, base_url)
+        self._ref_cache: Dict[str, str] = {}
+
+    def _request(self, text: str, speaker_wav_path: Optional[str], fmt: str):
+        headers = _resolve_auth_headers(self.provider)
+        headers["Content-Type"] = "application/json"
+        payload: Dict[str, Any] = {"model": self.model, "input": text, "response_format": fmt}
+        if speaker_wav_path and os.path.exists(speaker_wav_path):
+            b64 = self._ref_cache.get(speaker_wav_path)
+            if b64 is None:
+                b64 = self._ref_cache[speaker_wav_path] = _reference_clip_b64(speaker_wav_path)
+            payload["input_references"] = [{"type": "input_audio", "input_audio": {"data": "data:audio/wav;base64," + b64}}]
+        req = urllib.request.Request(f"{self.base_url}/audio/speech", data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        try:
+            return _HTTP_OPENER.open(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:200]
+            raise ProviderReplyError(f"{self.provider_id}: speech request failed HTTP {e.code} {detail}") from e
+        except urllib.error.URLError as e:
+            raise ProviderReplyError(f"{self.provider_id}: speech request failed ({e})") from e
+
+    def synthesize(self, text: str, language: str = "en", speaker_wav_path: Optional[str] = None,
+                   output_path: Optional[str] = None, **_kw) -> Tuple[Any, int, float]:
+        import soundfile as sf
+        t0 = time.perf_counter()
+        with self._request(text, speaker_wav_path, "mp3") as resp:
+            raw = resp.read()
+        if not raw:
+            raise ProviderReplyError(f"{self.provider_id}: empty audio reply")
+        audio, sr = sf.read(io.BytesIO(raw), dtype="float32")
+        if output_path:
+            with open(output_path, "wb") as f:
+                f.write(raw)
+        return audio, int(sr), time.perf_counter() - t0
+
+    def synthesize_stream(self, text: str, language: str = "en", speaker_wav_path: Optional[str] = None,
+                          chunk_s: float = 0.25, **_kw):
+        """Yield float32 chunks as the provider sends them (first audio before the phrase is finished)."""
+        import numpy as np
+        step = int(self.sample_rate * chunk_s) * 2
+        pending, got = b"", 0
+        with self._request(text, speaker_wav_path, "pcm") as resp:
+            while True:
+                block = resp.read(step)
+                if not block:
+                    break
+                pending += block
+                n = len(pending) - (len(pending) % 2)
+                if n >= step:
+                    got += n
+                    yield np.frombuffer(pending[:n], dtype="<i2").astype(np.float32) / 32768.0
+                    pending = pending[n:]
+        n = len(pending) - (len(pending) % 2)
+        if n:
+            got += n
+            yield np.frombuffer(pending[:n], dtype="<i2").astype(np.float32) / 32768.0
+        if not got:
+            raise ProviderReplyError(f"{self.provider_id}: empty audio stream")
+
+
 def resolve_tts_for_provider(provider_id: str, model_id: Optional[str] = None, base_url: Optional[str] = None):
     prov = get_provider(provider_id)
     if prov is None:
         raise KeyError(f"Unknown provider '{provider_id}'")
     if prov.get("kind") == "fish_speech" or provider_id == "fish_speech":
         return FishSpeechAPITTS(provider_id=provider_id, model_id=model_id, base_url=base_url)
+    if prov.get("kind") == "openrouter" or provider_id == "openrouter":
+        return OpenRouterTTS(provider_id=provider_id, model_id=model_id, base_url=base_url)
     return ProviderOpenAITTS(provider_id=provider_id, model_id=model_id, base_url=base_url)
 
 

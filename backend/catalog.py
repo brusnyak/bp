@@ -206,6 +206,8 @@ def _provider_catalog_entries() -> list[dict]:
             engine_id = p["id"]
             if stage == "tts" and (p.get("kind") == "fish_speech" or p["id"] == "fish_speech"):
                 engine_id = "fish_speech_api"
+            elif stage == "tts" and p["id"] == "openrouter":
+                engine_id = "openrouter_tts_api"
             elif stage == "tts" and p["id"] == "openai_compatible":
                 engine_id = "openai_tts_api"
             out.append({

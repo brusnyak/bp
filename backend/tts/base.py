@@ -161,6 +161,11 @@ def _fish_speech_api_factory():
     return FishSpeechAPITTS()
 
 
+def _openrouter_tts_api_factory():
+    from backend.providers import OpenRouterTTS
+    return OpenRouterTTS()
+
+
 def _openai_tts_api_factory():
     from backend.providers import ProviderOpenAITTS
     return ProviderOpenAITTS()
@@ -178,6 +183,7 @@ TTS_ENGINES: Dict[str, Callable[[], object]] = {
     "piper_generic_fr": _piper_generic_fr_factory,
     "fish_speech_api": _fish_speech_api_factory,
     "openai_tts_api": _openai_tts_api_factory,
+    "openrouter_tts_api": _openrouter_tts_api_factory,
 }
 
 if HybridTTS is not None:

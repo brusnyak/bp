@@ -41,3 +41,29 @@ def test_saved_voice_is_sent_as_reference_id(monkeypatch):
 
 def test_model_override(monkeypatch):
     assert _run(monkeypatch, FISH_MODEL="s3-pro")["h"]["model"] == "s3-pro"
+
+
+# --- OpenRouter TTS (Fish S3 Pro free): stateless clone request, chunked PCM stream ---------------------------------
+def test_openrouter_tts_sends_clone_reference_and_streams_pcm(monkeypatch, tmp_path):
+    import soundfile as sf
+    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
+    ref = tmp_path / "me.wav"; sf.write(str(ref), np.zeros(24000, np.float32), 24000)
+    pcm = (np.ones(44100, np.int16) * 1000).tobytes() + b"\x01"   # 1 s plus a stray odd byte
+    seen = {}
+    def fake(req, timeout=0):
+        seen["body"] = json.loads(req.data); seen["url"] = req.full_url; return _R(pcm)
+    monkeypatch.setattr(providers._HTTP_OPENER, "open", fake)
+    t = providers.resolve_tts_for_provider("openrouter")
+    chunks = list(t.synthesize_stream("Ahoj", "sk", str(ref)))
+    assert seen["url"].endswith("/audio/speech") and seen["body"]["model"] == "fish-audio/s3-pro:free" and seen["body"]["response_format"] == "pcm"
+    ref0 = seen["body"]["input_references"][0]
+    assert ref0["type"] == "input_audio" and ref0["input_audio"]["data"].startswith("data:audio/wav;base64,")
+    assert len(chunks) >= 4 and abs(sum(len(c) for c in chunks) - 44100) <= 1   # odd byte dropped, nothing lost
+
+
+def test_openrouter_tts_empty_reply_is_an_error(monkeypatch):
+    import pytest
+    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
+    monkeypatch.setattr(providers._HTTP_OPENER, "open", lambda req, timeout=0: _R(b""))
+    with pytest.raises(providers.ProviderReplyError):
+        list(providers.resolve_tts_for_provider("openrouter").synthesize_stream("Ahoj", "sk"))
