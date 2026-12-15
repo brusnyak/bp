@@ -214,12 +214,12 @@ def _builtin_providers() -> List[Dict[str, Any]]:
             "label": "Fish Speech (Cloud or Self-Hosted)",
             "kind": "fish_speech",
             "base_url": fish_url,
-            "env_var": "FISH_API_KEY",
-            "default_model": "speech-1.6",
+            "env_var": "FISHAUDIO_API_KEY" if (os.environ.get("FISHAUDIO_API_KEY") and not os.environ.get("FISH_API_KEY")) else "FISH_API_KEY",
+            "default_model": os.environ.get("FISH_MODEL", "").strip() or "s3-pro-free",
             "stages": ["tts"],
             "clone": True,
             "builtin": True,
-            "notes": "Multilingual zero-shot voice cloning via api.fish.audio or a local Fish Speech API server.",
+            "notes": "Multilingual voice cloning via api.fish.audio (s3-pro-free costs $0; s3-pro is $15/M UTF-8 bytes) or a local Fish Speech server. Set FISH_REFERENCE_ID to a saved voice.",
         },
     ]
 
@@ -830,7 +830,8 @@ class FishSpeechAPITTS:
         prov = get_provider(provider_id) or _decorate_provider(_builtin_providers()[-1])
         self.provider = prov
         self.provider_id = provider_id
-        self.model = model_id or prov.get("default_model") or "speech-1.6"
+        self.model = model_id or prov.get("default_model") or "s3-pro-free"
+        self.reference_id = (os.environ.get("FISH_REFERENCE_ID") or "").strip()
         self.base_url = _effective_base_url(prov, base_url)
         self._ref_cache: Dict[str, str] = {}
 
@@ -845,22 +846,22 @@ class FishSpeechAPITTS:
         headers = _resolve_auth_headers(self.provider)
         headers["Content-Type"] = "application/json"
         if "fish.audio" in self.base_url:
-            headers.setdefault("model", self.model if self.model in ("s1", "speech-1.5", "speech-1.6") else "speech-1.6")
+            headers["model"] = self.model  # s3-pro-free = same model at $0 (fair use); s3-pro bills $15 per M UTF-8 bytes
 
         payload: Dict[str, Any] = {
             "text": text,
             "format": "wav",
             "latency": "balanced",
         }
-        if speaker_wav_path and os.path.exists(speaker_wav_path):
+        if self.reference_id:   # saved voice (POST /model): no audio upload per request, fastest and cheapest
+            payload["reference_id"] = self.reference_id
+        elif speaker_wav_path and os.path.exists(speaker_wav_path):
             b64 = self._ref_cache.get(speaker_wav_path)
             if b64 is None:
                 with open(speaker_wav_path, "rb") as f:
                     b64 = base64.b64encode(f.read()).decode("ascii")
                 self._ref_cache[speaker_wav_path] = b64
             payload["references"] = [{"audio": b64, "text": ""}]
-        elif self.model not in ("default", "s1", "speech-1.5", "speech-1.6"):
-            payload["reference_id"] = self.model
 
         tts_url = self.base_url if self.base_url.endswith("/tts") else f"{self.base_url}/v1/tts"
         req = urllib.request.Request(tts_url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
