@@ -10,7 +10,7 @@ Flow (see documentation/INTEGRATION.md section 4): POST /api/guest -> WS /ws?tok
 translated text; writes the translated speech to --out. Exit code 1 on any server error.
 Needs: websockets, soundfile, numpy, librosa (all in requirements.txt).
 """
-import argparse, asyncio, io, json, os, ssl, sys, urllib.request
+import argparse, asyncio, io, json, os, ssl, sys, urllib.error, urllib.request
 
 import numpy as np
 import soundfile as sf
@@ -48,8 +48,16 @@ async def run(a):
                     f"Content-Type: application/octet-stream\r\n\r\n").encode() + open(a.voice, "rb").read() + f"\r\n--{b}--\r\n".encode()
             r = urllib.request.Request(base + "/api/voice-reference", data=body, method="POST",
                                        headers={"Authorization": f"Bearer {tok}", "Content-Type": f"multipart/form-data; boundary={b}"})
-            cfg["speaker_wav_path"] = json.load(urllib.request.urlopen(r, context=ctx))["name"]
+            try:
+                cfg["speaker_wav_path"] = json.load(urllib.request.urlopen(r, context=ctx))["name"]
+            except urllib.error.HTTPError as e:
+                if e.code != 409:   # 409 = this exact clip is already stored: reuse it
+                    raise
+                lst = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/voice-reference", headers={"Authorization": f"Bearer {tok}"}), context=ctx))
+                stem = os.path.splitext(os.path.basename(a.voice))[0]
+                cfg["speaker_wav_path"] = next(v["name"] for v in lst if v["name"].startswith(stem))
         if a.tts: cfg["tts_model_choice"] = a.tts
+        if a.strategy: cfg["strategy"] = a.strategy
         await ws.send(json.dumps(cfg))
         while True:  # wait for models
             m = json.loads(await asyncio.wait_for(ws.recv(), a.timeout))
@@ -70,7 +78,7 @@ async def run(a):
         task = asyncio.create_task(reader())
         for i in range(0, len(audio), FRAME // 2):
             await ws.send(audio[i:i + FRAME // 2].astype("<f4").tobytes())
-            await asyncio.sleep(0.02)  # faster than real time is fine; keep the socket fed
+            await asyncio.sleep(0.1 / a.speed)   # real-time pace by default: the streaming recogniser expects speech to arrive as it is spoken
         # Let queued segments finish before stopping: wait until the server has been quiet for --idle seconds.
         loop, quiet_since, seen = asyncio.get_running_loop(), None, -1
         deadline = loop.time() + a.settle
@@ -94,6 +102,8 @@ p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 p.add_argument("input"); p.add_argument("--source", required=True); p.add_argument("--target", required=True)
 p.add_argument("--out", default="translated.wav"); p.add_argument("--tts", help="engine id, e.g. piper")
 p.add_argument("--voice", help="reference clip of the voice to speak in (WAV/M4A/MP3, max 60 s)")
+p.add_argument("--speed", type=float, default=1.0, help="send audio this many times faster than real time (above 1 can drop streamed fragments)")
+p.add_argument("--strategy", help="speech cutting: phrase (most accurate), agree_short (fastest start), clause, agree, chunks")
 p.add_argument("--timeout", type=float, default=120); p.add_argument("--settle", type=float, default=60, help="max seconds to wait for results after the audio is sent")
 p.add_argument("--idle", type=float, default=4, help="seconds of silence from the server that mean it has finished")
 asyncio.run(run(p.parse_args()))

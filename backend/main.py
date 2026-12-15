@@ -2833,6 +2833,9 @@ async def handle_audio_stream(websocket: WebSocket, token: Optional[str] = None)
                             if data.get("strategy") in STRATEGIES:
                                 session_config["strategy"] = data["strategy"]
                                 _apply_strategy(session_config)
+                            elif not session_config.get("strategy"):   # API clients that send none get the configured default, not the raw incremental knobs (they drop words)
+                                session_config["strategy"] = default_strategy()
+                                _apply_strategy(session_config)
                             if isinstance(data.get("incr_phrase_guard"), bool):
                                 session_config["incr_phrase_guard"] = data["incr_phrase_guard"]
                             if (isinstance(data.get("xfade_ms"), (int, float))
