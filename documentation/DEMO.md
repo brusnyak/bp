@@ -68,12 +68,7 @@ Run these steps locally (on the target macOS, Linux, or Windows machine with aud
    - `/ui/listen/listen.html?room=demo1` — verify QR/link listener captions and per-language audio.
    - `/ui/room/room.html` — verify bidirectional two-tab room session.
    - `/ui/models/models.html` — verify hardware detection, installed model readiness, and route selection.
-3. **Record or refresh README GIFs (`documentation/visuals/*.gif`)**:
-   - Capture browser recordings with Playwright (`recordVideo`) and convert to palette-optimized GIFs via FFmpeg:
-     ```bash
-     ffmpeg -y -i recording.webm -vf "fps=12,scale=960:-1:flags=lanczos,palettegen" palette.png
-     ffmpeg -y -i recording.webm -i palette.png -lavfi "fps=12,scale=960:-1:flags=lanczos [x]; [x][1:v] paletteuse" documentation/visuals/demo-live-speech.gif
-     ```
+3. **Refresh the README screenshot (`documentation/demo/live-page-run-*.png`)**: run the Live page with a recorded clip as its microphone and screenshot it; the method is described in [demo/LIVE_RUN_2026-12-15.md](demo/LIVE_RUN_2026-12-15.md) (replace `navigator.mediaDevices.getUserMedia` with a stream built from the clip).
 
 ## If something is off
 
