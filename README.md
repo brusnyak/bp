@@ -17,14 +17,23 @@ Connect speech recognition, translation and speech synthesis; deliver captions a
 
 </div>
 
-## Demo previews (GIFs)
+## The live page
 
-> Run locally with **`make quickstart`** (or follow **[documentation/DEMO.md](documentation/DEMO.md)**).
+![The Live page translating English speech to Slovak, captions on both sides](documentation/demo/live-page-run-2026-12-15.png)
 
-| **1-to-1 Live Speech** | **Presentation & Room** | **Setup & Model Catalog** |
-| :---: | :---: | :---: |
-| ![Live Speech translation demo](documentation/visuals/demo-live-speech.gif) | ![Presentation and room broadcast demo](documentation/visuals/demo-rooms-broadcast.gif) | ![Local hardware setup and model catalog demo](documentation/visuals/demo-setup-models.gif) |
-| Live mic `/ws`, floating subtitles, virtual cable output | 1-to-N QR listeners (`/ws/listen`) & N-to-N room (`/ws/room`) | `make quickstart PRESET=cpu\|mac\|nvidia` & PowerShell audio setup |
+*Real run, 2026-12-15: a recorded English clip played through the Live page's microphone path, translated to Slovak with streamed speech in a cloned voice. Run it yourself with **`make quickstart`** or follow **[documentation/DEMO.md](documentation/DEMO.md)**.*
+
+## Voices, providers and API
+
+| Route | Voice | Needs |
+| :--- | :--- | :--- |
+| Local (default) | Generic Piper voice per language, Slovak and Czech included | nothing, runs offline |
+| Cloud clone, free | Your voice, cloned from a short clip, streamed (`openrouter_tts_api`, Fish Audio S3 Pro free) | `OPENROUTER_API_KEY` |
+| Cloud clone, direct | Same model on Fish Audio's own API (`fish_speech_api`), saved voice made once from your clip | `FISH_API_KEY` or `FISHAUDIO_API_KEY` |
+
+Measured 2026-12-15 on a MacBook (CPU): Slovak, Czech and English output in a cloned voice, **about 1.6 to 2.1 s from the end of a phrase to the first audio** (recognition 0.4 to 1.2 s, translation under 0.1 s, speech first chunk 0.9 to 1.0 s). Details and texts: [documentation/demo/LIVE_RUN_2026-12-15.md](documentation/demo/LIVE_RUN_2026-12-15.md). For better recognition on English and Czech use `PRESET=mac-accurate` (Whisper small, whole phrases, about 0.5 s slower).
+
+Drive it from any program with the public API only: `python examples/translate_file.py in.wav --source en --target sk --tts openrouter_tts_api --voice my_voice.wav` ([guide](documentation/INTEGRATION.md)).
 
 ## Capabilities
 
@@ -129,7 +138,7 @@ Open **http://localhost:8000** in **Chrome or Edge**. Choose your speech route a
 
 Per-language lag breakdown is in each run's `room_parts_median_s` (queue / mt / tts / send), attributed by `ROOMPARTS stt_engine=<engine>` so every millisecond is traceable to the engine that produced it. Acceptance: steady-state speaker lag ≤ ~2 s median with 3 languages (down from 5.64–7.31 s with Whisper STT + Piper TTS), zero errors, every listener gets every caption.
 
-**Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under older Whisper+Piper configurations and have no real-device listener validation. Slovak as a *spoken input* is not viable on this pipeline (`whisper-large-v3-turbo` WER 0.974 on CS/SK; Slovak fine-tune WER 0.25–0.32 > 0.2 gate) — CS is used instead; OmniVoice handles CS/SK as targets. See the [evidence audit](AUDIT_EVIDENCE_ROUTES_2026-11-19.md) before claiming production-grade multilingual performance.
+**Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under older Whisper+Piper configurations and have no real-device listener validation. Slovak *spoken input* runs on a Slovak fine-tuned Whisper; on a 25 s real recording (2026-12-15) it was understandable but with errors, and its error rate is above the project's 0.2 gate on real speech, so treat it as a demonstration, not production accuracy. Czech and English recognition is clearly better with `PRESET=mac-accurate`. Do not claim production-grade multilingual performance without measuring your own speakers.
 
 ## Licences & deployment
 

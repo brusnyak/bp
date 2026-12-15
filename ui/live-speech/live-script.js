@@ -917,7 +917,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let speakerText = null;
         let speakerLang = null;
 
-        if (['xtts', 'omnivoice'].includes(ttsModelChoice)) {
+        if (['xtts', 'omnivoice', 'openrouter_tts_api', 'fish_speech_api'].includes(ttsModelChoice)) {   // engines that clone from the chosen reference
             const selectedVoiceOption = speakerVoiceSelect.options[speakerVoiceSelect.selectedIndex];
             if (selectedVoiceOption && selectedVoiceOption.value) {
                 speakerWavPath = selectedVoiceOption.value;

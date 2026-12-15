@@ -108,7 +108,7 @@ Open **http://localhost:8000** in **Chrome or Edge**. Choose your speech route a
 
 Different best-performing recognizers are used by language; SK uses a Slovak fine-tune. [Models & methods](documentation/LANGUAGES.md) · [Raw component evidence](documentation/evidence/2026-11-07/lang_matrix.json).
 
-**Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under tested configurations and have no real-device listener validation. See the [evidence audit](AUDIT_EVIDENCE_ROUTES_2026-11-19.md) before claiming production-grade multilingual performance.
+**Known gaps:** real-speech accuracy differs substantially from clean replay; room-mode T4 experiments reached **4.0–7.31 s** median speaker lag under tested configurations and have no real-device listener validation. See the evidence audit before claiming production-grade multilingual performance.
 
 ## Licences & deployment
 

@@ -10,7 +10,7 @@ Flow (see documentation/INTEGRATION.md section 4): POST /api/guest -> WS /ws?tok
 translated text; writes the translated speech to --out. Exit code 1 on any server error.
 Needs: websockets, soundfile, numpy, librosa (all in requirements.txt).
 """
-import argparse, asyncio, io, json, os, ssl, sys, urllib.error, urllib.request
+import argparse, asyncio, io, json, os, ssl, sys, urllib.error, urllib.parse, urllib.request
 
 import numpy as np
 import soundfile as sf
@@ -39,6 +39,7 @@ async def run(a):
     tok = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/guest", data=b"", method="POST"), context=ctx))["token"]
     ws_url = base.replace("http", "ws", 1) + f"/ws?token={tok}"
     audio, src_text, dst_text, wavs, errors = load(a.input), [], [], [], []
+    uploaded = None
     async with websockets.connect(ws_url, max_size=None, ssl=ctx) as ws:
         cfg = {"type": "config_update", "source_lang": a.source, "target_lang": a.target}
         if a.voice:   # upload a reference clip once, then speak the translation in that voice (needs a cloning engine, e.g. --tts openrouter_tts_api)
@@ -49,13 +50,10 @@ async def run(a):
             r = urllib.request.Request(base + "/api/voice-reference", data=body, method="POST",
                                        headers={"Authorization": f"Bearer {tok}", "Content-Type": f"multipart/form-data; boundary={b}"})
             try:
-                cfg["speaker_wav_path"] = json.load(urllib.request.urlopen(r, context=ctx))["name"]
+                uploaded = json.load(urllib.request.urlopen(r, context=ctx))["name"]
             except urllib.error.HTTPError as e:
-                if e.code != 409:   # 409 = this exact clip is already stored: reuse it
-                    raise
-                lst = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/voice-reference", headers={"Authorization": f"Bearer {tok}"}), context=ctx))
-                stem = os.path.splitext(os.path.basename(a.voice))[0]
-                cfg["speaker_wav_path"] = next(v["name"] for v in lst if v["name"].startswith(stem))
+                sys.exit(f"voice upload refused (HTTP {e.code}): {e.read().decode('utf-8', 'replace')[:160]}")
+            cfg["speaker_wav_path"] = uploaded
         if a.tts: cfg["tts_model_choice"] = a.tts
         if a.strategy: cfg["strategy"] = a.strategy
         await ws.send(json.dumps(cfg))
@@ -89,6 +87,11 @@ async def run(a):
             await asyncio.sleep(0.25)
         await ws.send(json.dumps({"type": "stop"}))
         task.cancel()
+    if uploaded:   # the server keeps at most 5 references per installation: leave nothing behind
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + "/api/voice-reference?name=" + urllib.parse.quote(uploaded), method="DELETE", headers={"Authorization": f"Bearer {tok}"}), context=ctx)
+        except urllib.error.URLError:
+            pass
     if errors: sys.exit("server error: " + "; ".join(map(str, errors)))
     print("source:    ", " ".join(src_text)); print("translated:", " ".join(dst_text))
     if not dst_text or not wavs: sys.exit("no translation or no audio came back")
