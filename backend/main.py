@@ -1399,6 +1399,36 @@ def _append_job_log(job_id: str, line: str) -> None:
             del tail[:-200]
 
 
+def _sample_inference(m: dict, mid: str) -> bool | None:
+    """Run one tiny real inference on a freshly installed model. True = it worked, None = no check exists for this kind,
+    raises if the model loads but cannot produce output. "Ready" is only ever reported after True."""
+    source = m.get("source", {}) or {}
+    stage = m.get("stage")
+    if source.get("kind") == "piper" and stage == "tts":
+        from piper import PiperVoice
+        files = source.get("files") or {}
+        rel = next((f.get("path") if isinstance(f, dict) and f.get("path") else k for k, f in files.items()
+                    if str(f.get("path") if isinstance(f, dict) and f.get("path") else k).endswith(".onnx")), None)
+        if not rel:
+            return None
+        onnx = os.path.join(REPO_ROOT, "backend", "tts", "piper_models", os.path.basename(rel))
+        voice = PiperVoice.load(onnx)
+        n = sum(len(getattr(c, "audio_int16_bytes", b"") or b"") for c in voice.synthesize("Test."))
+        if n <= 0:
+            raise RuntimeError("voice loaded but produced no audio")
+        return True
+    repo = (source.get("repo") or "")
+    if stage == "mt" and repo.startswith("Helsinki-NLP/opus-mt-"):
+        from backend.registry import instantiate
+        src, tgt = repo.rsplit("opus-mt-", 1)[1].split("-", 1)
+        mt = instantiate("mt", "opus-mt", model_path=os.path.join(REPO_ROOT, "ct2_models", repo.replace("/", "--")), device="cpu")
+        out, _ = mt.translate("Hello, how are you?" if src == "en" else "Test.", src, tgt)
+        if not out or not out.strip():
+            raise RuntimeError("translation model loaded but returned nothing")
+        return True
+    return None
+
+
 def _install_worker(job_id: str, ids: list) -> None:
     """Background download + verify + atomic move. Never runs pip."""
     import shutil
@@ -1515,6 +1545,18 @@ def _install_worker(job_id: str, ids: list) -> None:
             log(f"failed {mid}: {type(exc).__name__}: {exc}")
             set_state("error", progress=(done / total) if total else 0, current=mid, error=str(exc))
             return
+
+        try:
+            ready = _sample_inference(m, mid)
+        except Exception as exc:  # noqa: BLE001
+            log(f"sample inference FAILED for {mid}: {type(exc).__name__}: {exc}")
+            with _install_lock:
+                _install_jobs[job_id].setdefault("ready", {})[mid] = False
+            set_state("error", progress=(done / total) if total else 0, current=mid, error=f"{mid} installed but failed a sample inference: {exc}")
+            return
+        with _install_lock:
+            _install_jobs[job_id].setdefault("ready", {})[mid] = ready   # True verified, None = no check for this kind
+        log(f"{mid}: {'ready (sample inference passed)' if ready else 'installed, not verified'}")
 
         done += 1
         set_state("running", progress=(done / total) if total else 0, current=mid)

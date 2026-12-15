@@ -447,26 +447,11 @@ document.addEventListener('DOMContentLoaded', () => {
             headers: { 'Content-Type': 'application/json' },
           });
           state.job = j.job_id;
+          state.pendingPlan = p;   // activate the route when the install finishes
           showToast('Install started', 'info');
           pollJob();
         } else {
-          await api('/route', {
-            method: 'POST',
-            body: JSON.stringify({
-              src: p.src,
-              tgt: p.tgt,
-              stt: p.stt.id,
-              mt: p.mt.id,
-              tts: p.tts.id,
-              mode: p.mode || state.mode,
-              goal: p.goal || state.goal,
-              voice_clone: Boolean(p.voice_clone ?? state.voiceClone),
-              provider: p.provider || state.activeProviderId,
-              strategy: p.strategy || 'agree_short',
-            }),
-            headers: { 'Content-Type': 'application/json' },
-          });
-          showToast('Gateway route activated', 'info');
+          await activateRoute(p);
         }
       } catch (e) {
         showToast('Failed: ' + e.message, 'error');
@@ -703,6 +688,26 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* ---------- job polling ---------- */
+  async function activateRoute(p) {
+    await api('/route', {
+      method: 'POST',
+      body: JSON.stringify({
+        src: p.src,
+        tgt: p.tgt,
+        stt: p.stt.id,
+        mt: p.mt.id,
+        tts: p.tts.id,
+        mode: p.mode || state.mode,
+        goal: p.goal || state.goal,
+        voice_clone: Boolean(p.voice_clone ?? state.voiceClone),
+        provider: p.provider || state.activeProviderId,
+        strategy: p.strategy || 'agree_short',
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    showToast('Gateway route activated', 'info');
+  }
+
   async function pollJob() {
     if (!state.job) return;
     try {
@@ -718,6 +723,11 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast(j.state === 'done' ? 'Install complete' : ('Install failed: ' + (j.error || '')), j.state === 'done' ? 'info' : 'error');
         if (prog) prog.hidden = true;
         state.job = null;
+        const plan = state.pendingPlan;
+        state.pendingPlan = null;
+        if (j.state === 'done' && plan) {
+          try { await activateRoute(plan); } catch (e) { showToast('Route not activated: ' + e.message, 'error'); }
+        }
         loadCatalog();
         return;
       }
