@@ -164,3 +164,36 @@ def test_pair_unavailable_names_the_reason(monkeypatch):
     assert R.pair_unavailable("en", "en") is None                       # same language: captions only
     assert "not installed" in R.pair_unavailable("en", "fr")            # declared, assets missing
     assert "no en to ja route" in R.pair_unavailable("en", "ja")        # not declared
+
+
+# --- spec items 8 and 9 ---------------------------------------------------------------------------------------------
+def test_speaker_voice_reference_reaches_the_room_tts_call():
+    seen = []
+    async def synth(text, lang, voice_ref=None):
+        seen.append(voice_ref); return np.ones(1600, dtype=np.float32) * 0.1, 16000
+    async def go():
+        room = fresh(); room.add_listener(FakeWS(), "de")
+        room.publish("hello", "en", translate=fake_translate, synth=synth, voice_ref="voices/me.wav")
+        await room.drain()
+    run(go())
+    assert seen == ["voices/me.wav"]
+
+
+def test_overload_drops_oldest_and_queue_stays_bounded(monkeypatch):
+    monkeypatch.setattr(R, "MAX_QUEUE", 3)
+    gate = None
+    delivered = []
+    async def slow_synth(text, lang, *a):
+        await gate.wait(); delivered.append(text); return np.ones(160, dtype=np.float32) * 0.1, 16000
+    async def go():
+        nonlocal gate
+        gate = asyncio.Event()
+        room = fresh(); room.add_listener(FakeWS(), "de")
+        for i in range(12):
+            room.publish(f"p{i}", "en", translate=fake_translate, synth=slow_synth)
+            await asyncio.sleep(0)
+            assert room.channels["de"].queue.qsize() <= 3
+        gate.set(); await room.drain()
+        return room.channels["de"].dropped
+    dropped = run(go())
+    assert dropped >= 7 and delivered[-1] == "de:p11" and len(delivered) <= 5   # newest phrase survives; the backlog was skipped

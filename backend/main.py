@@ -2222,7 +2222,7 @@ async def _process_speech_segment_pipeline(
             if _r and _r.listeners:
                 _r.src_lang = source_lang
                 _r.publish(transcribed_text.strip(), source_lang, onset=segment_start_time - audio_segment_np.size / AUDIO_SAMPLE_RATE,
-                           stt_engine=type(stt_model_instance).__name__)
+                           stt_engine=type(stt_model_instance).__name__, voice_ref=speaker_wav_path)
 
         # Track last non-empty transcription for promoting to final if the tail segment is too short
         session_data["last_transcription_text"] = transcribed_text

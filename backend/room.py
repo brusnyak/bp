@@ -28,6 +28,7 @@ from backend import prosody
 log = logging.getLogger(__name__)
 MAX_LISTENERS = int(os.environ.get("BP_ROOM_MAX_LISTENERS", "50"))
 MAX_LANGS = int(os.environ.get("BP_ROOM_MAX_LANGS", "6"))
+MAX_QUEUE = int(os.environ.get("BP_ROOM_MAX_QUEUE", "4"))   # phrases waiting per language; beyond this the oldest is dropped so delay stops growing
 SEND_TIMEOUT_S = float(os.environ.get("BP_ROOM_SEND_TIMEOUT_S", "3.0"))   # a listener that cannot take a phrase in this time is dropped, the others are not delayed
 
 Translate = Callable[[str, str, str], Awaitable[str]]
@@ -61,6 +62,7 @@ class _Channel:
         self.sched = prosody.PlayoutScheduler()
         self.task: Optional[asyncio.Task] = None
         self.seq = 0
+        self.dropped = 0
         # Cap concurrent synthesis per language so N target languages don't thrash
         # the shared CPUs; each language's phrases stay ordered via its own queue.
         self.tts_sem = asyncio.Semaphore(int(os.environ.get("BP_ROOM_TTS_PER_LANG", "1")))
@@ -113,7 +115,7 @@ class Room:
     # -- publishing ---------------------------------------------------------------------------------------------------
     def publish(self, text: str, src_lang: str, onset: Optional[float] = None, translate: Optional[Translate] = None,
                 synth: Optional[Synth] = None, now: Callable[[], float] = time.perf_counter,
-                stt_engine: str = "") -> int:
+                stt_engine: str = "", voice_ref: Optional[str] = None) -> int:
         """Queue one recognised phrase for every listener language. Synchronous, so phrases keep their order. Returns the number of languages queued."""
         if not text or not text.strip():
             return 0
@@ -122,7 +124,12 @@ class Room:
             ch = self.channels.setdefault(lang, _Channel())
             if ch.task is None or ch.task.done():
                 ch.task = asyncio.get_running_loop().create_task(self._worker(lang, ch))
-            ch.queue.put_nowait((text, src_lang, onset, translate or default_translate, synth or default_synth, now, now(), stt_engine))
+            while ch.queue.qsize() >= MAX_QUEUE:      # overload: skip the oldest waiting phrase (listeners are already behind on it)
+                try:
+                    ch.queue.get_nowait(); ch.queue.task_done(); ch.dropped += 1
+                except asyncio.QueueEmpty:
+                    break
+            ch.queue.put_nowait((text, src_lang, onset, translate or default_translate, synth or default_synth, now, now(), stt_engine, voice_ref))
             n += 1
         self.published += 1
         return n
@@ -150,7 +157,7 @@ class Room:
                 ch.queue.task_done()
 
     async def _deliver(self, lang: str, ch: _Channel, item: tuple) -> None:
-        text, src_lang, onset, translate, synth, now, queued_at, stt_engine = item
+        text, src_lang, onset, translate, synth, now, queued_at, stt_engine, voice_ref = item
         t_start = now()
         targets: List[Listener] = [l for l in self.listeners.values() if l.lang == lang]
         if not targets:
@@ -176,7 +183,7 @@ class Room:
             tts_s = 0.0
             try:
                 async with ch.tts_sem:                        # one synthesis at a time per language; languages run in parallel
-                    audio, sr = await synth(caption["translated"], lang)
+                    audio, sr = await (synth(caption["translated"], lang, voice_ref) if voice_ref else synth(caption["translated"], lang))
                 tts_s = now() - t_tts
                 lead = ch.sched.lead_silence(onset, now()) if (prosody.ENABLED and onset is not None) else 0.0
                 if lead > 0:
@@ -245,7 +252,7 @@ async def default_translate(text: str, src: str, tgt: str) -> str:
     return out
 
 
-async def default_synth(text: str, lang: str) -> Tuple[np.ndarray, int]:
+async def default_synth(text: str, lang: str, voice_ref: Optional[str] = None) -> Tuple[np.ndarray, int]:
     from backend.registry import instantiate, target_tts_engine
     from backend.providers import get_provider, resolve_tts_for_provider, load_gateway_config
     gw = load_gateway_config()
@@ -268,7 +275,7 @@ async def default_synth(text: str, lang: str) -> Tuple[np.ndarray, int]:
                 base_url = custom_ep if tts_engine == gw_prov.get("active_provider") and custom_ep else None
                 _tts_cache[cache_key] = (resolve_tts_for_provider(tts_engine, base_url=base_url), asyncio.Lock())
             tts, lock = _tts_cache[cache_key]
-            speaker_wav = os.environ.get("BP_SPEAKER_WAV", "")
+            speaker_wav = voice_ref or os.environ.get("BP_SPEAKER_WAV", "")
             async with lock:
                 if speaker_wav and os.path.exists(speaker_wav):
                     wav, sr, _ = await asyncio.get_running_loop().run_in_executor(
@@ -284,9 +291,9 @@ async def default_synth(text: str, lang: str) -> Tuple[np.ndarray, int]:
         _tts_cache[f"{key}:{lang}"] = (instantiate("tts", key), asyncio.Lock())
     tts, lock = _tts_cache[f"{key}:{lang}"]
     tts_lang = getattr(tts, "LANGUAGE_OVERRIDES", {}).get(lang, lang)
-    speaker_wav = os.environ.get("BP_SPEAKER_WAV", "")
+    speaker_wav = voice_ref or os.environ.get("BP_SPEAKER_WAV", "")
     async with lock:
-        if tts_engine == "xtts" and speaker_wav and os.path.exists(speaker_wav):
+        if (tts_engine == "xtts" or (voice_ref and getattr(tts, "SUPPORTS_CLONING", False))) and speaker_wav and os.path.exists(speaker_wav):
             wav, sr, _ = await asyncio.get_running_loop().run_in_executor(
                 None, lambda: tts.synthesize(text, language=tts_lang, speaker_wav_path=speaker_wav))
         else:
