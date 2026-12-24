@@ -110,7 +110,7 @@ async def run(a):
             raise SystemExit(f"guest token failed {status} {data}")
     url = a.base.replace("https://", "wss://").replace("http://", "ws://") + "/ws?token=" + token
     ctx = ssl._create_unverified_context() if url.startswith("wss") else None
-    events, t0 = [], None
+    events, clips, t0 = [], [], None
 
     async with websockets.connect(url, ssl=ctx, max_size=None) as ws:
         await ws.send(json.dumps({"type": "config_update", "source_lang": a.src, "target_lang": a.tgt,
@@ -128,6 +128,8 @@ async def run(a):
             async for msg in ws:
                 t = time.perf_counter() - t0
                 if isinstance(msg, bytes):
+                    if a.audio_out:
+                        clips.append(msg)
                     try:
                         events.append({"t": t, "type": "tts_audio", "bytes": len(msg), "seconds": wav_seconds(msg)})
                     except Exception:
@@ -184,6 +186,13 @@ async def run(a):
             "last_listen_end_vs_input_end_s": round(max([s.get("listen_end", 0) for s in segs] + [0]) - end_media, 2)}
     report["tts_messages"] = sum(e["type"] == "tts_audio" for e in events)
     report["events"] = events
+    if a.audio_out and clips:
+        with wave.open(a.audio_out, "wb") as out:
+            for i, clip in enumerate(clips):
+                with wave.open(io.BytesIO(clip)) as part:
+                    if i == 0:
+                        out.setparams(part.getparams())
+                    out.writeframes(part.readframes(part.getnframes()))
     if a.out:
         json.dump(report, open(a.out, "w"), indent=1)
     summary = {k: v for k, v in report.items() if k != "events"}
@@ -208,4 +217,5 @@ if __name__ == "__main__":
     p.add_argument("--strategy", choices=["phrase", "clause", "agree", "agree_short", "chunks"], help="speech cutting strategy sent to the server (see STRATEGIES in backend/main.py)")
     p.add_argument("--token", default=None, help="guest token (bearer) for the speaker's WS session; if omitted a fresh guest token is created")
     p.add_argument("--out")
+    p.add_argument("--audio-out", help="write the translated audio the server sent to this WAV")
     asyncio.run(run(p.parse_args()))

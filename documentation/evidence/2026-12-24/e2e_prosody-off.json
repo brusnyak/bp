@@ -1,0 +1,100 @@
+{
+ "date": "2026-12-24",
+ "label": "prosody-off",
+ "tts": "piper",
+ "input": "Piper-synthesised speech",
+ "checker": "ct2_models/whisper-small",
+ "machine": "macOS-27.2.1-arm64-arm-64bit arm64",
+ "server_config": {
+  "mode": "live",
+  "goal": "near_realtime",
+  "voice_clone": false,
+  "provider": {
+   "active_provider": "local_modular",
+   "stt_provider": "local_modular",
+   "mt_provider": "local_modular",
+   "tts_provider": "fish_speech",
+   "custom_endpoint": "",
+   "fallback_to_local": true
+  },
+  "engines": {
+   "stt_engine": "faster_whisper",
+   "stt_model": "base",
+   "sk_stt_model": "small-sk",
+   "mt_engine": "opus-mt",
+   "tts_engine": "piper",
+   "device": "auto",
+   "mt_device": "cpu",
+   "compute_type": "int8"
+  },
+  "pipeline": {
+   "default_strategy": "agree_short",
+   "incremental": true,
+   "incr_step_s": 0.7,
+   "incr_max_wait_s": 0.8,
+   "prosody": true,
+   "log_sessions": false
+  },
+  "vad": {
+   "enabled": true,
+   "aggressiveness": 2,
+   "speech_rms_threshold": 0.005,
+   "silence_timeout_ms": 300,
+   "max_segment_ms": 15000,
+   "partial_interval_ms": 400
+  },
+  "route": {
+   "source_lang": "en",
+   "target_lang": "sk"
+  },
+  "rooms": {
+   "room_label": "Translation Room",
+   "default_room_mode": "room",
+   "max_speakers": 12,
+   "max_listeners": 50,
+   "tts_per_lang": true
+  }
+ },
+ "results": [
+  {
+   "pair": "en-sk",
+   "input": "Good morning and welcome to our online conference. Today I will present the results of my bachelor thesis. The system translates speech in real time. Please write your questions in the chat. We will discuss them at the end of the session. Thank you very much for your attention.",
+   "recognised": "Good morning  and welcome to our online conference. Today I will present  And the results of my Bachelor thesis.  The system translates speech in real time.  Please write your questions in the chat. We will discuss them  at the end of the session.  Thank you very much for your attention.",
+   "translated": "Dobré ráno. a vitajte na našej online konferencii. Dnes vám predstavím A výsledky mojej bakalárskej práce. Systém prekladá reč v reálnom čase. Prosím, napíšte svoje otázky do rozhovoru. Prediskutujeme ich. na konci zasadnutia. Ďakujem veľmi pekne za vašu pozornosť.",
+   "heard_back_from_audio": "Dobre ráno, a vytajte na našej umlaní konferencií. Mne zvám predstavím, a výsledky mojej báka láskej práce. System prekladá reč v realnom čase. Prosím, napíšte svoje otázky do rozhovoru. Teraz skutujeme ich. Na konci zasadnutia. Ďakujem veľmi pekne za vašu pozornosti.",
+   "stt_wer": 0.0204,
+   "audio_vs_translation_wer": 0.3333,
+   "checker_control_wer": 0.3077,
+   "input_s": 22.5,
+   "output_audio_s": 20.1,
+   "lag_median_adaptive_s": 3.144,
+   "lag_p90_adaptive_s": 3.596,
+   "segments": 9,
+   "segments_with_audio": 9,
+   "lag_median_s": 3.213,
+   "lag_p90_s": 4.429,
+   "lag_max_s": 4.429,
+   "errors": []
+  },
+  {
+   "pair": "en-cs",
+   "input": "Good morning and welcome to our online conference. Today I will present the results of my bachelor thesis. The system translates speech in real time. Please write your questions in the chat. We will discuss them at the end of the session. Thank you very much for your attention.",
+   "recognised": "Good morning  and welcome to our online conference. Today, I will present  And the results of my Bachelor thesis. The system translates  speech in real time. Please write  your questions in the chat. We will discuss them  at the end of the session. Thank you very much  for your attention.",
+   "translated": "Dobré ráno. a vítejte na naší online konferenci. Dnes vám představím A výsledky mé bakalářské práce. Systém se překládá Proslov v reálném čase. Prosím, napiš Vaše otázky v chatu. Promluvíme si o nich. na konci zasedání. Děkuji mnohokrát. za vaši pozornost.",
+   "heard_back_from_audio": "Dobrý ráno a vítete na naší online konferenci. Dnes vám představím a výsledky moje bakalářské práce. System se překládá proslov v realném čase. Prosím, napiš. Vaše otázky v chatu, promluvíme si o nich. Na konci zasedání děkují mnohokrát za vaši pozornost.",
+   "stt_wer": 0.0204,
+   "audio_vs_translation_wer": 0.1463,
+   "checker_control_wer": 0.1951,
+   "input_s": 22.5,
+   "output_audio_s": 29.2,
+   "lag_median_adaptive_s": 4.513,
+   "lag_p90_adaptive_s": 4.943,
+   "segments": 12,
+   "segments_with_audio": 12,
+   "lag_median_s": 7.095,
+   "lag_p90_s": 8.818,
+   "lag_max_s": 9.507,
+   "errors": []
+  }
+ ]
+}
