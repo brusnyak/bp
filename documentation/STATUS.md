@@ -1,6 +1,6 @@
 # Where the project stands (2026-11-07, end of session)
 
-> **Update 2026-12-24:** UI refactored under the minimalist **Lingonberry & Navy** design system (`DESIGN.md`), adding first-run device calibration (`ui/models/models.html` with hardware scan, virtual-cable chime check, and `/api/pipeline/selftest`), anti-aliased `44.1/48 → 16 kHz` `AudioWorklet` capture, full-duplex FSM (`headphones` / `duck_during_tts` / `barge_in`), Room Mode per-segment STT deduplication (`transcribeSpeechSegment`), sequential WebAudio queueing, explicit `flush` on mic stop, tokenized `/ws` auth in `test-stt.js`, and the FEI STU Bachelor's thesis draft (`documentation/thesis/BAKALARSKA_PRACA_FEI_STU.md`). See [HANDOFF.md](HANDOFF.md) and [ZONOS3.md](ZONOS3.md).
+> **Update 2026-12-24:** current state and next steps are in [HANDOFF.md](HANDOFF.md). Zonos3-Mini saved voice is available as an opt-in engine ([ZONOS3.md](ZONOS3.md)).
 
 > **Update 2026-12-01:** XTTS v2 is **dropped**; OmniVoice (`k2-fsa/OmniVoice`, Apache-2.0, zero-shot clone) is the TTS engine on Kaggle T4. The bidirectional en↔cs real-clone run is complete (`bp-stream-demo-v2-t4`, `bp-room-mode-t4`, `bp-multi-language-t4`); per-fragment input→output ~1 s. The lag goal is now 2.0 s median (was 3.0 s). The Mac recogniser is Nemotron streaming rather than Whisper turbo; Slovak spoken input is not viable on this pipeline (CS used instead). The licence block on non-commercial engines is removed (warn only). The tables below are history and are not edited.
 

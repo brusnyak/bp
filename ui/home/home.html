@@ -14,22 +14,7 @@
 <link rel="stylesheet" href="/ui/vendor/material-symbols.css" />
 <link rel="stylesheet" href="/ui/shared/lang-picker.css" />
 <link rel="stylesheet" href="/ui/home/home.css" />
-<script src="/ui/shared/setup-state.js"></script>
-<script>
-  document.documentElement.classList.add('js');
-  (() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'home' || window.location.hash) return;
-    if (!window.BPSetupState) return;
-    const saved = window.BPSetupState.readCalibration();
-    if (saved && saved.calibrated) {
-      const qs = saved.src && saved.tgt ? `?from=${encodeURIComponent(saved.src)}&to=${encodeURIComponent(saved.tgt)}` : '';
-      window.location.replace('/ui/live-speech/live.html' + qs);
-    } else if (window.location.pathname === '/' || window.location.pathname.endsWith('/home.html')) {
-      window.location.replace('/ui/models/models.html?onboarding=1');
-    }
-  })();
-</script>
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -46,12 +31,12 @@
       <a href="#start">Get started</a>
       <a href="#about">About</a>
       <a href="#faq">FAQ</a>
-      <a href="/ui/models/models.html">Setup &amp; Models</a>
+      <a href="/ui/models/models.html?v=20261115-local">Models</a>
     </nav>
     <div class="bar-actions">
       <span class="lang-slot"></span>
       <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined" aria-hidden="true"></span></button>
-      <a class="btn btn-primary bar-try" href="/ui/live-speech/live.html">Open Live</a>
+      <a class="btn btn-primary bar-try" href="/ui/live-speech/live.html?v=20261115-local">Try it now</a>
       <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span class="material-symbols-outlined" aria-hidden="true">menu</span></button>
     </div>
   </div>
@@ -61,9 +46,9 @@
     <a href="#start">Get started</a>
     <a href="#about">About</a>
     <a href="#faq">FAQ</a>
-    <a href="/ui/models/models.html">Setup &amp; Models</a>
+    <a href="/ui/models/models.html?v=20261115-local">Models</a>
     <hr />
-    <a class="btn btn-primary" href="/ui/live-speech/live.html">Open Live</a>
+    <a class="btn btn-primary" href="/ui/live-speech/live.html?v=20261115-local">Try it now</a>
   </nav>
 </header>
 

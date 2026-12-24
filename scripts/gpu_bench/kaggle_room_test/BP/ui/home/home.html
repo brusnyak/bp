@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="dark light" />
+<title>Real-Time Speech Translation</title>
+<link rel="manifest" href="/ui/manifest.webmanifest" />
+<meta name="theme-color" content="#0A1C4F" />
+<meta name="description" content="Live captions and translated speech for meetings and lectures. Runs on your own machine. Research prototype." />
+<link rel="apple-touch-icon" href="/ui/images/icon-192.png" />
+<link rel="stylesheet" href="/ui/global-styles.css" />
+<link rel="stylesheet" href="/ui/vendor/fonts.css" />
+<link rel="stylesheet" href="/ui/vendor/material-symbols.css" />
+<link rel="stylesheet" href="/ui/shared/lang-picker.css" />
+<link rel="stylesheet" href="/ui/home/home.css" />
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar" id="bar">
+  <div class="bar-inner">
+    <a class="brand" href="#hero" aria-label="Speech Translation, top of page">
+      <span class="brand-mark material-symbols-outlined" aria-hidden="true">record_voice_over</span>
+      <span class="brand-name">Speech Translation</span>
+    </a>
+    <nav class="bar-links" aria-label="Sections">
+      <a href="#demo">Hear it</a>
+      <a href="#how">How it works</a>
+      <a href="#start">Get started</a>
+      <a href="#about">About</a>
+      <a href="#faq">FAQ</a>
+      <a href="/ui/models/models.html?v=20261115-local">Models</a>
+    </nav>
+    <div class="bar-actions">
+      <span class="lang-slot"></span>
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined" aria-hidden="true"></span></button>
+      <a class="btn btn-primary bar-try" href="/ui/live-speech/live.html?v=20261115-local">Try it now</a>
+      <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span class="material-symbols-outlined" aria-hidden="true">menu</span></button>
+    </div>
+  </div>
+  <nav id="menu" class="menu" aria-label="Menu" hidden>
+    <a href="#demo">Hear it</a>
+    <a href="#how">How it works</a>
+    <a href="#start">Get started</a>
+    <a href="#about">About</a>
+    <a href="#faq">FAQ</a>
+    <a href="/ui/models/models.html?v=20261115-local">Models</a>
+    <hr />
+    <a class="btn btn-primary" href="/ui/live-speech/live.html?v=20261115-local">Try it now</a>
+  </nav>
+</header>
+
+<nav class="rail" id="rail" aria-label="Page sections">
+  <a href="#hero" data-target="hero"><span class="material-symbols-outlined" aria-hidden="true">home</span><span class="rail-label">Home</span></a>
+  <a href="#demo" data-target="demo"><span class="material-symbols-outlined" aria-hidden="true">play_circle</span><span class="rail-label">Hear it</span></a>
+  <a href="#how" data-target="how"><span class="material-symbols-outlined" aria-hidden="true">insights</span><span class="rail-label">How it works</span></a>
+  <a href="#start" data-target="start"><span class="material-symbols-outlined" aria-hidden="true">rocket_launch</span><span class="rail-label">Get started</span></a>
+  <a href="#about" data-target="about"><span class="material-symbols-outlined" aria-hidden="true">info</span><span class="rail-label">About</span></a>
+  <a href="#faq" data-target="faq"><span class="material-symbols-outlined" aria-hidden="true">quiz</span><span class="rail-label">FAQ</span></a>
+</nav>
+
+<main id="main">
+
+<!-- 1 HERO -->
+<section class="hero" id="hero">
+  <div class="wrap hero-inner">
+    <p class="chip chip-quiet">Local speech translation &middot; Research prototype</p>
+    <h1>Speak once.<br />Be heard in another language.</h1>
+    <p class="lede">Live captions and translated speech for meetings and lectures. It runs on your own machine, with an anonymous local session.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary btn-lg" href="/ui/live-speech/live.html?v=20261115-local">Try it now</a>
+      <a class="btn btn-ghost btn-lg" href="#how">See how it works</a>
+    </div>
+
+    <figure class="voiceline" id="voiceline" aria-label="Example: a spoken English sentence becomes Slovak captions and speech">
+      <div class="vl-row vl-from"><span class="vl-tag">EN</span><p class="vl-text" id="vl-en" data-text="Good morning, and welcome to this live demonstration of real time speech translation."></p></div>
+      <svg class="vl-wave" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true">
+        <path id="vl-path" d="M0 30 C 25 6, 50 54, 75 30 S 125 6, 150 30 S 200 54, 225 30 S 275 6, 300 30 S 350 54, 375 30 S 425 6, 450 30 S 500 54, 525 30 S 575 6, 600 30" />
+      </svg>
+      <div class="vl-row vl-to"><span class="vl-tag">SK</span><p class="vl-text" id="vl-sk" data-text="Dobré ráno a vitajte v tejto živej ukázke prekladu reči v reálnom čase."></p></div>
+      <figcaption class="vl-cap"><span id="vl-time" aria-live="off">0.6&ndash;0.8 s</span> from the end of your phrase to the first translated sound <button type="button" class="link-btn" id="vl-replay"><span class="material-symbols-outlined" aria-hidden="true">replay</span>Replay</button></figcaption>
+      <div class="vl-try">
+        <button type="button" class="btn btn-ghost" id="vl-mic" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">mic</span><span id="vl-mic-label">Try your voice</span></button>
+        <p class="fine" id="vl-status" role="status">The line follows your microphone. Nothing leaves your browser.</p>
+      </div>
+    </figure>
+
+    <div class="langs" id="langs" hidden>
+      <p class="langs-title" id="langs-title"></p>
+      <ul class="chips" id="lang-chips"></ul>
+    </div>
+  </div>
+</section>
+
+<!-- 2 DEMO -->
+<section class="sec" id="demo">
+  <div class="wrap">
+    <h2>Hear it</h2>
+    <p class="sub">Three real sentences from the 2026-11-04 English to Slovak test script. Pick one.</p>
+    <div class="demo">
+      <div class="demo-main">
+        <div class="seg" role="tablist" aria-label="Example sentences" id="demo-tabs">
+          <button role="tab" aria-selected="true" aria-controls="demo-panel" id="d-0" data-i="0" type="button"><span class="dot ok"></span>Sentence 1</button>
+          <button role="tab" aria-selected="false" aria-controls="demo-panel" id="d-1" data-i="1" type="button" tabindex="-1"><span class="dot warn"></span>Sentence 2</button>
+          <button role="tab" aria-selected="false" aria-controls="demo-panel" id="d-2" data-i="2" type="button" tabindex="-1"><span class="dot warn"></span>Sentence 3</button>
+        </div>
+        <div class="panel" id="demo-panel" role="tabpanel" aria-labelledby="d-0" aria-live="polite">
+          <div class="pair">
+            <div><span class="vl-tag">Heard</span><p class="big" id="demo-heard"></p><p class="muted" id="demo-spoken"></p></div>
+            <span class="material-symbols-outlined arrow" aria-hidden="true">arrow_forward</span>
+            <div><span class="vl-tag">Output</span><p class="big" id="demo-out"></p></div>
+          </div>
+          <p class="verdict" id="demo-verdict"></p>
+        </div>
+        <p class="fine">English recognizer, Opus-MT, Piper voice. Not reviewed by a native Slovak speaker.</p>
+      </div>
+      <div class="demo-video" data-yt="_-jwEyGxDYs">
+        <button type="button" class="demo-play" aria-label="Play the demo video">
+          <img src="https://img.youtube.com/vi/_-jwEyGxDYs/hqdefault.jpg" alt="" loading="lazy" />
+          <span class="demo-play-icon" aria-hidden="true"></span>
+        </button>
+        <a class="demo-fallback" href="https://www.youtube.com/watch?v=_-jwEyGxDYs" target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
+      </div>
+    </div>
+    <div class="center"><a class="btn btn-primary" href="/ui/live-speech/live.html?v=20261115-local">Try it with your own voice</a></div>
+  </div>
+</section>
+
+<!-- 3 HOW IT WORKS + MEASURED -->
+<section class="sec sec-alt" id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="sub">Tap a stage. Times are typical for one speech segment on an M-series Mac, CPU only.</p>
+
+    <ol class="stages" id="stages">
+      <li><button type="button" data-s="0" aria-pressed="true"><span class="material-symbols-outlined" aria-hidden="true">mic</span><b>Mic</b></button></li>
+      <li><button type="button" data-s="1" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span><b>Pause</b></button></li>
+      <li><button type="button" data-s="2" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">subtitles</span><b>Words</b></button></li>
+      <li><button type="button" data-s="3" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">translate</span><b>Translate</b></button></li>
+      <li><button type="button" data-s="4" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">record_voice_over</span><b>Voice</b></button></li>
+      <li><button type="button" data-s="5" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">headphones</span><b>Play</b></button></li>
+    </ol>
+    <div class="stage-bar" aria-hidden="true"><i id="stage-fill"></i></div>
+    <div class="stage-card" id="stage-card" aria-live="polite">
+      <h3 id="stage-title"></h3>
+      <p id="stage-text"></p>
+      <p class="stage-time" id="stage-time"></p>
+    </div>
+
+    <div class="measure">
+      <div class="measure-head">
+        <p class="stat"><b>0.6 s</b><span>average delay of a word, from spoken to heard</span></p>
+        <p class="stat"><b>0.6 s</b><span>to the first translated sound after you pause</span></p>
+      </div>
+      <figure class="bars" aria-label="Mean delay of a word by setting">
+        <div class="bar-row"><span class="bar-label">Default, Mac M1</span><span class="bar-track"><i style="--v:0.6"></i></span><b>0.6 s</b></div>
+        <div class="bar-row"><span class="bar-label">Longer segments, Mac M1</span><span class="bar-track"><i style="--v:0.8"></i></span><b>0.8 s</b></div>
+        <div class="bar-row"><span class="bar-label">Word by word (experimental)</span><span class="bar-track"><i style="--v:1.0"></i></span><b>1.0 s</b></div>
+        <div class="bar-row"><span class="bar-label">Default, Tesla T4 GPU</span><span class="bar-track"><i style="--v:0.5" class="alt"></i></span><b>0.5 s</b></div>
+        <figcaption>Measured live on one speaker (EN→SK, Mac M1 CPU): STT 0.40 s, MT 0.07 s, TTS 0.13 s, total 0.60 s. The T4 row is a different machine, so compare it loosely. Sources: <code>documentation/implementation-2026-11-04/</code>.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- 4 GET STARTED -->
+<section class="sec" id="start">
+  <div class="wrap">
+    <h2>Get started</h2>
+    <p class="sub">Pick how you want to use it.</p>
+    <div class="seg seg-wide" role="tablist" aria-label="Ways to start" id="start-tabs">
+      <button role="tab" aria-selected="true" aria-controls="s-0" id="st-0" data-i="0" type="button">In the browser</button>
+      <button role="tab" aria-selected="false" aria-controls="s-1" id="st-1" data-i="1" type="button" tabindex="-1">On your machine</button>
+      <button role="tab" aria-selected="false" aria-controls="s-2" id="st-2" data-i="2" type="button" tabindex="-1">Into a meeting</button>
+    </div>
+
+    <div class="panel" id="s-0" role="tabpanel" aria-labelledby="st-0">
+      <ol class="steps">
+        <li><b>Open the live page.</b> A guest session starts by itself. Ready to use.</li>
+        <li><b>Pick the languages.</b> The swap button turns the direction around.</li>
+        <li><b>Press Start.</b> Allow the microphone, use headphones. Stop ends capture and queued playback.</li>
+      </ol>
+      <a class="btn btn-primary" href="/ui/live-speech/live.html?v=20261115-local">Open the live page</a>
+    </div>
+
+    <div class="panel" id="s-1" role="tabpanel" aria-labelledby="st-1" hidden>
+      <p class="chip chip-quiet">Needs Python 3.11 or 3.12 and ffmpeg</p>
+      <div class="code"><pre><code id="code-run">git clone https://github.com/brusnyak/bp.git &amp;&amp; cd bp
+python3.11 scripts/setup.py --dev
+make run</code></pre><button type="button" class="copy" data-copy="code-run"><span class="material-symbols-outlined" aria-hidden="true">content_copy</span><span class="copy-label">Copy</span></button></div>
+      <p class="fine">Then open <code>http://localhost:8000</code> in Chrome or Edge. Everything stays on your machine.</p>
+      <details class="agent">
+        <summary>Hand this to your coding agent</summary>
+        <div class="code"><pre><code id="code-agent">Clone https://github.com/brusnyak/bp, follow AGENTS.md and README.md to set it up on this machine (Python 3.11 or 3.12, ffmpeg), run `make test`, then `make run` and tell me when http://localhost:8000 answers.</code></pre><button type="button" class="copy" data-copy="code-agent"><span class="material-symbols-outlined" aria-hidden="true">content_copy</span><span class="copy-label">Copy</span></button></div>
+      </details>
+    </div>
+
+    <div class="panel" id="s-2" role="tabpanel" aria-labelledby="st-2" hidden>
+      <ol class="steps">
+        <li><b>Install a virtual audio cable.</b> BlackHole on macOS, VB-Cable on Windows.</li>
+        <li><b>Choose it as the playback device</b> on the live page (Chrome or Edge).</li>
+        <li><b>Select the same cable as the microphone</b> in your meeting software.</li>
+      </ol>
+      <p class="fine">Meeting-room use has not been tested yet.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5 ABOUT -->
+<section class="sec sec-alt" id="about">
+  <div class="wrap about">
+    <div>
+      <h2>About</h2>
+      <p class="lead">Translate speech during meetings and presentations on your own machine. Speech recognition, machine translation and speech generation produce live captions and translated audio; Slovak input and personal voice cloning remain experimental.</p>
+      <p>Created by Yegor Brusnyak, MIT licence.</p>
+      <p class="links"><a href="https://github.com/brusnyak/bp" target="_blank" rel="noopener noreferrer">Source code</a> &middot; <a href="/ui/extra/about.html">More about the project</a> &middot; <a href="/ui/extra/feedback.html">Send feedback</a></p>
+    </div>
+    <dl class="status">
+      <div><dt><span class="dot ok"></span>Works</dt><dd>English to Slovak and Czech, measured on one speaker.</dd></div>
+      <div><dt><span class="dot warn"></span>Experimental</dt><dd>Slovak and Czech recognition, voice cloning (needs a GPU).</dd></div>
+      <div><dt><span class="dot no"></span>Not yet</dt><dd>Many listeners in one room, large conferences.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- 6 FAQ -->
+<section class="sec" id="faq">
+  <div class="wrap faq">
+    <div class="faq-head">
+      <h2>Questions</h2>
+      <p class="sub">Short answers, with the limits stated.</p>
+    </div>
+    <div class="faq-list">
+      <details class="faq-item"><summary>How do sessions work?</summary><p>Open the live page and an anonymous session starts automatically. Record or upload a voice reference from More; files stay on this computer until you delete them.</p></details>
+      <details class="faq-item"><summary>Which languages work?</summary><p>Those listed on the live page, which reads them from this server. English to Slovak and Czech are the measured ones. Slovak and Czech recognition is the weaker half and is labelled experimental.</p></details>
+      <details class="faq-item"><summary>Where does my audio go?</summary><p>To the machine that runs the translator. Run it yourself and nothing leaves your computer. On a shared server your audio goes to that server; it is processed, not stored, and logs hold no spoken text unless the operator turns session logs on.</p></details>
+      <details class="faq-item"><summary>How does voice cloning work?</summary><p>You record a short sample and a cloning model synthesizes the translation in that voice. It needs a GPU and is a research feature: clones are not yet graded by listeners, and the default voice is a generic Piper voice.</p></details>
+      <details class="faq-item"><summary>Can it handle a large conference?</summary><p>Not shown yet. One session at a time has been measured. Capacity has to be measured on the intended hardware before it is promised.</p></details>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-brand">
+      <p class="foot-name"><span class="material-symbols-outlined" aria-hidden="true">record_voice_over</span>Speech Translation</p>
+      <p class="muted">Live translation for meetings and lectures.</p>
+    </div>
+    <nav class="foot-links" aria-label="Footer">
+      <a href="/ui/extra/about.html">About</a>
+      <a href="/ui/extra/privacy.html?v=20261115-local">Privacy</a>
+      <a href="/ui/extra/terms.html?v=20261115-local">Terms</a>
+      <a href="/ui/extra/cookies.html?v=20261115-local">Cookies</a>
+    </nav>
+    <div class="foot-contact">
+      <a class="foot-cta" href="/ui/extra/feedback.html">Send feedback</a>
+      <span class="social">
+        <a href="https://github.com/brusnyak/bp" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="GitHub"><svg viewBox="0 0 24 24" width="1.25em" height="1.25em" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg></a>
+        <a href="https://www.linkedin.com/in/yehor-brusniak/" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="LinkedIn"><svg viewBox="0 0 24 24" width="1.25em" height="1.25em" fill="currentColor" aria-hidden="true"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12ZM7.12 20.45H3.56V9h3.56v11.45ZM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.98 0 1.77-.77 1.77-1.73V1.73C24 .77 23.21 0 22.23 0Z"/></svg></a>
+      </span>
+    </div>
+  </div>
+  <div class="wrap foot-bottom">
+    <p>&copy; 2026 Yegor Brusnyak &middot; MIT code &middot; <a href="https://github.com/brusnyak/bp/blob/main/NOTICE.md" target="_blank" rel="noopener noreferrer">Model and voice licences</a></p>
+    <a class="improve" id="improve" href="/ui/extra/feedback.html?type=translation" hidden>Improve this translation</a>
+    <span class="foot-sign"><img src="/ui/images/sign.png" alt="Signature" class="signature-img light-theme-sign" /><img src="/ui/images/white-sign.png" alt="Signature" class="signature-img dark-theme-sign" /></span>
+  </div>
+</footer>
+
+<script src="/ui/theme-toggle.js"></script>
+<script src="/ui/shared/caps.js"></script>
+<script src="/ui/shared/lang-picker.js"></script>
+<script src="/ui/i18n/i18n.js"></script>
+<script src="/ui/home/home.js?v=20261115-local"></script>
+</body>
+</html>

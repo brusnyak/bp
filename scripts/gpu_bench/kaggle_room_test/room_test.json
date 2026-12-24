@@ -1,0 +1,226 @@
+{
+ "runs": {
+  "room3_cold": {
+   "speaker_lag_median_s": 0.34,
+   "speaker_lag_p90_s": 1.09,
+   "speaker_segments": 7,
+   "speaker_with_audio": 7,
+   "server_errors": 63,
+   "wall_s": 65
+  },
+  "room3_warm": {
+   "speaker_lag_median_s": 0.34,
+   "speaker_lag_p90_s": 1.08,
+   "speaker_segments": 7,
+   "speaker_with_audio": 7,
+   "server_errors": 63,
+   "wall_s": 65
+  }
+ },
+ "log": [
+  {
+   "t": 27.2,
+   "m": "staged",
+   "src": "/kaggle/input/datasets/yegorby/bp-code-20261107",
+   "audio": "/kaggle/input/datasets/yegorby/bp-owner-scripts-20261107/en_script_reading.m4a"
+  },
+  {
+   "t": 27.2,
+   "m": "copied_embedded",
+   "file": "backend/registry.py",
+   "bytes": 27653
+  },
+  {
+   "t": 27.2,
+   "m": "copied_embedded",
+   "file": "backend/room.py",
+   "bytes": 14374
+  },
+  {
+   "t": 27.2,
+   "m": "copied_embedded",
+   "file": "scripts/live/paced_replay.py",
+   "bytes": 11396
+  },
+  {
+   "t": 27.2,
+   "m": "copied_embedded",
+   "file": "backend/stt/streaming_stt.py",
+   "bytes": 12823
+  },
+  {
+   "t": 27.2,
+   "m": "copied_embedded",
+   "file": "backend/main.py",
+   "bytes": 166659
+  },
+  {
+   "t": 29.8,
+   "m": "speaker_slice",
+   "rc": 0,
+   "tail": ""
+  },
+  {
+   "t": 38.0,
+   "m": "miniforge_install",
+   "rc": 0,
+   "tail": "ok"
+  },
+  {
+   "t": 47.4,
+   "m": "conda_create",
+   "rc": 0,
+   "tail": "ok"
+  },
+  {
+   "t": 47.4,
+   "m": "step",
+   "step": "install_sglang_omni"
+  },
+  {
+   "t": 49.5,
+   "m": "step",
+   "step": "pip_upgrade",
+   "rc": 0,
+   "output": "ok"
+  },
+  {
+   "t": 535.5,
+   "m": "step",
+   "step": "sglang_pip",
+   "rc": 0,
+   "output": "ok"
+  },
+  {
+   "t": 739.6,
+   "m": "step",
+   "step": "sglang_omni_pip",
+   "rc": 0,
+   "output": "ok"
+  },
+  {
+   "t": 739.7,
+   "m": "step",
+   "step": "sglang_omni_import",
+   "output": "0.2.0"
+  },
+  {
+   "t": 739.7,
+   "m": "step",
+   "step": "sglang_cli_check",
+   "output": "IMPORT_OK"
+  },
+  {
+   "t": 739.7,
+   "m": "step",
+   "step": "sglang_omni_ready"
+  },
+  {
+   "t": 804.7,
+   "m": "pip",
+   "rc": 0,
+   "tail": "ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\nsglang-omni 0.2.0 requires av>=16.1.0, but you have av 15.1.0 which is incompatible.\n"
+  },
+  {
+   "t": 805.0,
+   "m": "voice",
+   "v": "en_US-john-medium",
+   "rc": 0
+  },
+  {
+   "t": 805.1,
+   "m": "voice",
+   "v": "de_DE-thorsten-medium",
+   "rc": 0
+  },
+  {
+   "t": 805.3,
+   "m": "voice",
+   "v": "sk_SK-lili-medium",
+   "rc": 0
+  },
+  {
+   "t": 806.2,
+   "m": "voice",
+   "v": "fr_FR-siwis-medium",
+   "rc": 0
+  },
+  {
+   "t": 832.2,
+   "m": "mt_convert",
+   "pair": "en-de",
+   "rc": 0,
+   "tail": ""
+  },
+  {
+   "t": 849.0,
+   "m": "mt_convert",
+   "pair": "en-sk",
+   "rc": 0,
+   "tail": ""
+  },
+  {
+   "t": 867.3,
+   "m": "mt_convert",
+   "pair": "en-fr",
+   "rc": 0,
+   "tail": ""
+  },
+  {
+   "t": 933.4,
+   "m": "step",
+   "step": "sglang_omni_ready",
+   "host": "127.0.0.1",
+   "port": 8000
+  },
+  {
+   "t": 951.4,
+   "m": "room created",
+   "name": "room3_cold",
+   "room": "aD9hrqZt",
+   "resp": "{'room_id': 'aD9hrqZt', 'listen_path': '/ui/listen/listen.html?room=aD9hrqZt', 'listen_url': 'http://172.19.2.2:8013/ui/"
+  },
+  {
+   "t": 1024.9,
+   "m": "run",
+   "run": "room3_cold",
+   "speaker_lag_median_s": 0.34,
+   "speaker_lag_p90_s": 1.09,
+   "speaker_segments": 7,
+   "speaker_with_audio": 7,
+   "server_errors": 63,
+   "wall_s": 65,
+   "listener_summary": {}
+  },
+  {
+   "t": 1047.3,
+   "m": "room created",
+   "name": "room3_warm",
+   "room": "SOC804rl",
+   "resp": "{'room_id': 'SOC804rl', 'listen_path': '/ui/listen/listen.html?room=SOC804rl', 'listen_url': 'http://172.19.2.2:8013/ui/"
+  },
+  {
+   "t": 1120.3,
+   "m": "run",
+   "run": "room3_warm",
+   "speaker_lag_median_s": 0.34,
+   "speaker_lag_p90_s": 1.08,
+   "speaker_segments": 7,
+   "speaker_with_audio": 7,
+   "server_errors": 63,
+   "wall_s": 65,
+   "listener_summary": {}
+  },
+  {
+   "t": 1123.7,
+   "m": "done",
+   "wall_s": 1124
+  }
+ ],
+ "env": {
+  "speaker_wav": "/kaggle/working/speaker_ref_slice.wav",
+  "gpu": "Tesla T4\nTesla T4",
+  "cpus": 4
+ },
+ "status": "done"
+}

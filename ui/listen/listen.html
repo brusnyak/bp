@@ -13,7 +13,6 @@
   <link rel="stylesheet" href="/ui/vendor/material-symbols.css" />
   <link rel="stylesheet" href="/ui/global-styles.css" />
   <link rel="stylesheet" href="/ui/tokens.css?v=20261115-ds" />
-  <script src="/ui/shared/audio-capture.js"></script>
   <link rel="stylesheet" href="/ui/app.css?v=20261115-ds" />
   <link rel="stylesheet" href="/ui/room/room-style.css?v=20261115ds" />
 </head>
@@ -21,12 +20,12 @@
   <a class="skip" href="#main" data-i18n>Skip to content</a>
   <header class="bp-header">
     <div class="bp-wrap bp-header-inner">
-      <a class="bp-brand" href="/ui/home/home.html?view=home" aria-label="Speech Translation, overview"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
+      <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
       <nav class="bp-nav" aria-label="Pages">
         <a href="/ui/live-speech/live.html" data-i18n>Live speech</a>
         <a href="/ui/listen/listen.html" aria-current="page" data-i18n>Presentation</a>
         <a href="/ui/room/room.html" data-i18n>Room</a>
-        <a href="/ui/models/models.html" data-i18n>Setup &amp; Models</a>
+        <a href="/ui/models/models.html" data-i18n>Models</a>
       </nav>
       <div class="bp-actions">
         <span class="lang-slot"></span>
@@ -217,12 +216,12 @@
 
       let presName = '', presLang = 'en', presRoom = '', presId = null;
       let presWS = null, presConnected = false, presMicOn = false;
-      let presMicStream = null, presMicProcessor = null;
+      let presMicStream = null, presMicProcessor = null, presAudioCtx = null;
       let presCaptions = [];
 
       let lisRoom = '', lisOutLang = 'en';
       let lisWS = null, lisConnected = false, lisAudioEnabled = true;
-      let lisAudioCtx = null, lisNextPlayAt = 0;
+      let lisAudioCtx = null;
       let lisCaptions = [];
 
       async function getGuestToken() {
@@ -358,16 +357,10 @@
           switch (m.type) {
             case 'joined':
               presId = m.session_id;
-              if (typeof m.listeners === 'number') {
-                $('listenerCount').textContent = String(m.listeners);
-                $('noListeners').classList.toggle('hidden', m.listeners > 0);
-              }
+              if (typeof m.listeners === 'number') $('listenerCount').textContent = String(m.listeners);
               break;
             case 'room_caption':
-              if (typeof m.listeners === 'number') {
-                $('listenerCount').textContent = String(m.listeners);
-                $('noListeners').classList.toggle('hidden', m.listeners > 0);
-              }
+              if (typeof m.listeners === 'number') $('listenerCount').textContent = String(m.listeners);
               presCaptions.unshift({ speaker: m.speaker || presName, text: m.translated || m.source, lang: m.lang || presLang, time: m.time });
               if (presCaptions.length > 60) presCaptions.pop();
               renderPresCaptions();
@@ -400,32 +393,39 @@
         if (presMicOn) { stopPresMic(); return; }
         try {
           presMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          presMicProcessor = await window.BPAudioCapture.start16kCapture({
-            stream: presMicStream,
-            onLevel: (rms) => updatePresMicMeter(rms),
-            onFrame: (frame) => {
-              if (presWS && presWS.readyState === WebSocket.OPEN && presMicOn) {
-                presWS.send(frame.buffer);
-              }
-            },
-          });
+          presAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+          const src = presAudioCtx.createMediaStreamSource(presMicStream);
+          const proc = presAudioCtx.createScriptProcessor(4096, 1, 1);
+          const silent = presAudioCtx.createGain();
+          silent.gain.value = 0;
+          proc.onaudioprocess = e => {
+            const data = e.inputBuffer.getChannelData(0);
+            let rms = 0;
+            for (let i = 0; i < data.length; i++) rms += data[i] * data[i];
+            rms = Math.sqrt(rms / data.length);
+            updatePresMicMeter(rms);
+            if (presWS && presWS.readyState === WebSocket.OPEN && presMicOn) {
+              presWS.send(data.slice().buffer);
+            }
+          };
+          src.connect(proc);
+          proc.connect(silent);
+          silent.connect(presAudioCtx.destination);
+          presMicProcessor = proc;
           presMicOn = true;
           $('presMicBtn').textContent = t('stopMicrophone');
           $('presMicBtn').classList.add('btn-danger');
-          $('presMicStatus').textContent = t('you') + ` — live (${presMicProcessor.sampleRate}→16k Hz)`;
+          $('presMicStatus').textContent = t('you') + ' — live';
         } catch (e) {
           $('presMicStatus').textContent = 'Mic access denied: ' + e.message;
         }
       };
 
       function stopPresMic() {
-        const wasOn = presMicOn;
         presMicOn = false;
-        if (presMicProcessor) { presMicProcessor.stop(); presMicProcessor = null; }
+        if (presMicProcessor) { presMicProcessor.disconnect(); presMicProcessor = null; }
+        if (presAudioCtx) { presAudioCtx.close().catch(() => {}); presAudioCtx = null; }
         if (presMicStream) { presMicStream.getTracks().forEach(tr => tr.stop()); presMicStream = null; }
-        if (wasOn && presWS && presWS.readyState === WebSocket.OPEN) {
-          try { presWS.send(JSON.stringify({ type: 'flush' })); } catch (_) {}
-        }
         $('presMicBtn').textContent = t('startMicrophone');
         $('presMicBtn').classList.remove('btn-danger');
         $('presMicStatus').textContent = t('micHint');
@@ -521,9 +521,7 @@
             const s = lisAudioCtx.createBufferSource();
             s.buffer = a;
             s.connect(lisAudioCtx.destination);
-            const when = Math.max(lisAudioCtx.currentTime, lisNextPlayAt);
-            s.start(when);
-            lisNextPlayAt = when + a.duration;
+            s.start();
           }).catch(() => {});
         } catch (_) {}
       }

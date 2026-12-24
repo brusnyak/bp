@@ -4,214 +4,207 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <title>Device Setup &amp; Models · Speech Translation</title>
+    <title>Models — Live Speech Translation</title>
     <link rel="manifest" href="/ui/manifest.webmanifest" />
     <meta name="theme-color" content="#0A1C4F" />
     <link rel="icon" type="image/png" sizes="192x192" href="/ui/images/icon-192.png" />
-    <link rel="stylesheet" href="/ui/global-styles.css" />
+    <link rel="stylesheet" href="/ui/global-styles.css?v=20261115-local" />
     <link rel="stylesheet" href="/ui/vendor/fonts.css" />
     <link rel="stylesheet" href="/ui/vendor/material-symbols.css" />
     <link rel="stylesheet" href="/ui/tokens.css?v=20261115-ds" />
     <link rel="stylesheet" href="/ui/app.css?v=20261115-ds" />
-    <link rel="stylesheet" href="/ui/shared/lang-picker.css" />
-    <link rel="stylesheet" href="/ui/models/models.css?v=20261224" />
+    <link rel="stylesheet" href="/ui/models/models.css?v=20261115ds2" />
+    <script>document.documentElement.classList.add('js')</script>
   </head>
   <body>
     <a class="skip" href="#main" data-i18n>Skip to content</a>
     <header class="bp-header">
       <div class="bp-wrap bp-header-inner">
-        <a class="bp-brand" href="/ui/home/home.html?view=home" aria-label="Speech Translation, overview">
-          <span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>
-          <span>Speech Translation</span>
-        </a>
+        <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
         <nav class="bp-nav" aria-label="Pages">
           <a href="/ui/live-speech/live.html" data-i18n>Live speech</a>
           <a href="/ui/listen/listen.html" data-i18n>Presentation</a>
           <a href="/ui/room/room.html" data-i18n>Room</a>
-          <a href="/ui/models/models.html" aria-current="page" data-i18n>Setup &amp; Models</a>
+          <a href="/ui/models/models.html" aria-current="page" data-i18n>Models</a>
         </nav>
         <div class="bp-actions">
           <span class="lang-slot"></span>
-          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme">
-            <span class="material-symbols-outlined" aria-hidden="true"></span>
-          </button>
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme"><span class="material-symbols-outlined" aria-hidden="true"></span></button>
         </div>
       </div>
     </header>
 
     <main id="main" class="bp-wrap bp-main">
-      <h1 data-i18n>Environment Setup &amp; Model Router</h1>
-      <p class="bp-sub" data-i18n>Run this once per computer or processing unit. Future launches open straight into Live speech.</p>
+      <h1 data-i18n>Models</h1>
+      <p class="bp-sub" data-i18n>Pick the languages and where BP will run. It builds the best speech recognition, translation and voice chain for that machine. Nothing is bundled; you choose.</p>
 
-      <section id="calibrationBanner" class="setup-banner" aria-live="polite">
-        <div class="setup-banner-copy">
-          <h2 id="calibrationHeading" data-i18n>Ready to calibrate this machine</h2>
-          <p id="calibrationSummary" data-i18n>Verify hardware fit, EN → SK models, and audio output routing once, then translate with zero setup steps.</p>
-        </div>
-        <div class="actions-row">
-          <button id="completeSetupBtn" type="button" class="btn btn-primary" data-i18n>Finish setup &amp; launch Live</button>
-          <button id="resetCalibrationBtn" type="button" class="btn" hidden data-i18n>Reset saved calibration</button>
+      <section class="card controls" aria-label="Languages">
+        <div class="pair-selects">
+          <div class="field"><label for="srcLang" data-i18n>You speak</label><select id="srcLang" aria-label="Source language"></select></div>
+          <button class="icon-swap swap" type="button" title="Swap languages" aria-label="Swap languages"><span class="material-symbols-outlined" aria-hidden="true">swap_horiz</span></button>
+          <div class="field"><label for="tgtLang" data-i18n>You hear</label><select id="tgtLang" aria-label="Target language"></select></div>
         </div>
       </section>
 
-      <div class="setup-grid">
-        <!-- Step 1: Hardware & Accelerator Profile -->
-        <section class="card wide" aria-labelledby="hwHeading">
-          <div class="setup-head">
-            <h2 id="hwHeading" data-i18n>1. Processing Unit &amp; Execution Profile</h2>
-            <div class="field">
-              <label for="profileSelect" class="visually-hidden">Target hardware profile</label>
-              <select id="profileSelect" aria-label="Target hardware profile">
-                <option value="this">Detected machine (live)</option>
-                <option value="laptop-cpu">CPU Laptop (8 GB)</option>
-                <option value="apple-m1">Apple M1 (16 GB)</option>
-                <option value="t4-gpu">Cloud T4 GPU (16 GB)</option>
-              </select>
-            </div>
-          </div>
-          <div class="hw-facts">
-            <div class="hw-fact"><span class="hw-fact-label">Platform</span><span id="hwOs" class="hw-fact-val">—</span></div>
-            <div class="hw-fact"><span class="hw-fact-label">CPU Cores</span><span id="hwCpu" class="hw-fact-val">—</span></div>
-            <div class="hw-fact"><span class="hw-fact-label">Memory</span><span id="hwRam" class="hw-fact-val">—</span></div>
-            <div class="hw-fact"><span class="hw-fact-label">Accelerator</span><span id="hwGpu" class="hw-fact-val">—</span></div>
-          </div>
-          <div class="rec-box">
-            <p id="recHeadline" class="rec-title">Checking optimal local/hybrid pipeline…</p>
-            <p id="recWhy" class="rec-why">Inspecting hardware capabilities and language packs.</p>
-            <div id="recStages" class="rec-stages"></div>
-          </div>
-        </section>
+      <section class="card where" id="hardware" aria-label="Where it runs">
+        <h2 data-i18n>Where will it run?</h2>
+        <div class="profile-tabs" id="profileTabs" role="group" aria-label="Deployment target"></div>
+        <div class="tiles hw-list" id="hwList"></div>
+        <p class="hint" id="hwVerdict" data-i18n>Detecting hardware…</p>
+      </section>
 
-        <!-- Step 2: Language Route, Adaptive Goal & One-Click Verify -->
-        <section class="card" aria-labelledby="routeHeading">
-          <div class="setup-head">
-            <h2 id="routeHeading" data-i18n>2. Route, Strategy &amp; Self-Test</h2>
-            <span class="setup-step-tag">Local or Hybrid API</span>
+      <section class="card gateway" id="gateway" aria-label="Gateway mode, goal, and providers">
+        <div class="gateway-head">
+          <div>
+            <h2 data-i18n>Gateway mode &amp; providers</h2>
+            <p class="hint" data-i18n>Pick the scenario, latency or voice-clone goal, and optional API adapters. Local weights and remote APIs plug cleanly into the recommended route below.</p>
           </div>
-          <div class="form-row">
-            <div class="field">
-              <label for="setupSrcLang" data-i18n>Source speech</label>
-              <select id="setupSrcLang">
-                <option value="en" selected>English (EN)</option>
-                <option value="cs">Czech (CS)</option>
-                <option value="de">German (DE)</option>
-                <option value="sk">Slovak (SK · experimental)</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="setupTgtLang" data-i18n>Target audio</label>
-              <select id="setupTgtLang">
-                <option value="sk" selected>Slovak (SK)</option>
-                <option value="en">English (EN)</option>
-                <option value="cs">Czech (CS)</option>
-                <option value="de">German (DE)</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="setupGoal" data-i18n>Latency goal</label>
-              <select id="setupGoal">
-                <option value="near_realtime" selected>Near real-time (agree / short)</option>
-                <option value="accuracy">Higher accuracy (phrase)</option>
-                <option value="voice_clone">Zero-shot voice clone (GPU)</option>
-                <option value="api_first">Cloud API hybrid</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="setupProvider" data-i18n>Execution backend</label>
-              <select id="setupProvider">
-                <option value="local_modular" selected>Local open weights</option>
-                <option value="gemini">Google Gemini + local fallback</option>
-                <option value="openrouter">OpenRouter + local fallback</option>
-                <option value="openai_compatible">Sidecar (vLLM / Ollama)</option>
-              </select>
-            </div>
-          </div>
-          <div class="actions-row">
-            <button id="prepareRouteBtn" type="button" class="btn btn-primary" data-i18n>Install, Verify &amp; Apply Route</button>
-            <button id="selftestBtn" type="button" class="btn" data-i18n>Run loopback latency check</button>
-          </div>
-          <div id="installProgressWrap" class="progress-track" hidden>
-            <div id="installProgressFill" class="progress-fill"></div>
-          </div>
-          <p id="routeInstallStatus" class="hint status-hint" role="status">Waiting for confirmation.</p>
-          <div id="selftestTiles" class="tiles selftest-tiles" hidden>
-            <div class="tile"><span class="tile-label">STT</span><span id="testSttVal" class="tile-value">—</span><span class="tile-note">recognition</span></div>
-            <div class="tile"><span class="tile-label">MT</span><span id="testMtVal" class="tile-value">—</span><span class="tile-note">translation</span></div>
-            <div class="tile"><span class="tile-label">TTS</span><span id="testTtsVal" class="tile-value">—</span><span class="tile-note">synthesis</span></div>
-            <div class="tile total"><span class="tile-label">Total</span><span id="testTotVal" class="tile-value">—</span><span class="tile-note">loopback</span></div>
-          </div>
-        </section>
+          <div id="gwPresets" class="preset-row" role="group" aria-label="Quick presets"></div>
+        </div>
 
-        <!-- Step 3: Virtual Audio Cable & LHC Meeting Check -->
-        <section class="card" aria-labelledby="cableHeading">
-          <div class="setup-head">
-            <h2 id="cableHeading" data-i18n>3. Meeting &amp; LHC Virtual Audio Cable</h2>
-            <span id="cableDetectBadge" class="setup-step-tag">Device probe</span>
+        <div class="gateway-controls">
+          <div class="seg-group">
+            <span class="label" data-i18n>Mode</span>
+            <div class="profile-tabs" id="gwModes" role="group" aria-label="Usage mode">
+              <button type="button" data-mode="live" aria-pressed="true" data-i18n>Live speech</button>
+              <button type="button" data-mode="presentation" aria-pressed="false" data-i18n>Presentation</button>
+              <button type="button" data-mode="room" aria-pressed="false" data-i18n>Multi-speaker room</button>
+            </div>
           </div>
-          <div class="cable-tabs" role="tablist" aria-label="Operating system virtual cable guide">
-            <button class="cable-tab" type="button" role="tab" data-os="mac" aria-selected="true">macOS (BlackHole)</button>
-            <button class="cable-tab" type="button" role="tab" data-os="win" aria-selected="false">Windows (VB-CABLE)</button>
-            <button class="cable-tab" type="button" role="tab" data-os="linux" aria-selected="false">Linux / LHC (PipeWire)</button>
+
+          <div class="seg-group">
+            <span class="label" data-i18n>Goal</span>
+            <div class="profile-tabs" id="gwGoals" role="group" aria-label="Optimization goal">
+              <button type="button" data-goal="near_realtime" aria-pressed="true" data-i18n>Near-real-time</button>
+              <button type="button" data-goal="voice_clone" aria-pressed="false" data-i18n>Voice clone</button>
+              <button type="button" data-goal="accuracy" aria-pressed="false" data-i18n>Best accuracy</button>
+              <button type="button" data-goal="api_first" aria-pressed="false" data-i18n>API-first</button>
+            </div>
           </div>
-          <ol id="cableInstructions" class="cable-steps"></ol>
-          <div class="field field-gap">
-            <label for="setupOutputSelect" data-i18n>Translation audio sink (speakers or virtual cable)</label>
-            <select id="setupOutputSelect">
-              <option value="">Speakers / headphones (default)</option>
+        </div>
+
+        <div class="gateway-provider-row">
+          <div class="field">
+            <label for="gwProvider" data-i18n>Preferred provider</label>
+            <select id="gwProvider">
+              <option value="local_modular">Local Modular (Open Weights)</option>
             </select>
           </div>
-          <div class="actions-row">
-            <button id="unlockAudioBtn" type="button" class="btn" data-i18n>Detect devices &amp; 16 kHz resampler</button>
-            <button id="testCableBtn" type="button" class="btn btn-primary" data-i18n>Send test tone to selected output</button>
-          </div>
-          <p id="cableCheckStatus" class="hint status-hint" role="status">Grant microphone permission if device labels are hidden, then test your virtual cable or headphones.</p>
-        </section>
-      </div>
-
-      <!-- Collapsible Advanced Catalog & Providers -->
-      <details class="drawer" id="catalogDrawer">
-        <summary data-i18n>Engine Catalog &amp; Hybrid Cloud Providers</summary>
-        <div class="drawer-body">
-          <section>
-            <h2 class="card-title">Configured Execution Providers</h2>
-            <div id="providerList" class="provider-list"></div>
-          </section>
-          <section>
-            <h2 class="card-title">Available Models</h2>
-            <div class="catalog-toolbar">
-              <input id="catalogSearch" type="text" placeholder="Filter by model name, engine, or language (e.g. sk, whisper, piper)" aria-label="Filter catalog models" />
-              <select id="catalogStage" class="catalog-stage-select" aria-label="Filter by pipeline stage">
-                <option value="">All stages</option>
-                <option value="stt">STT (Recognition)</option>
-                <option value="mt">MT (Translation)</option>
-                <option value="tts">TTS (Speech)</option>
-              </select>
-            </div>
-            <div class="catalog-table-wrap">
-              <table class="catalog-table">
-                <thead>
-                  <tr>
-                    <th>Model</th>
-                    <th>Stage</th>
-                    <th>Languages</th>
-                    <th>Size</th>
-                    <th>Fit</th>
-                    <th>License</th>
-                  </tr>
-                </thead>
-                <tbody id="catalogRows"></tbody>
-              </table>
-            </div>
-          </section>
+          <label class="cfg-check"><input type="checkbox" id="gwFallback" checked /><span data-i18n>Auto-fallback to local models if API key is missing or unreachable</span></label>
         </div>
-      </details>
+
+        <div id="providerList" class="provider-grid" aria-live="polite"></div>
+
+        <details class="drawer">
+          <summary data-i18n>Connect API or custom provider</summary>
+          <div class="drawer-body">
+            <p class="hint" data-i18n>Connect NVIDIA NIM, OpenRouter, Gemini, OpenAI/Ollama/vLLM, Fish Speech, or any custom endpoint. Specify the server environment variable name holding the key, never the secret itself.</p>
+            <div class="form-grid">
+              <div class="field"><label for="provId" data-i18n>Provider ID</label><input id="provId" class="cfg-input" placeholder="local_fish_sidecar" /></div>
+              <div class="field"><label for="provLabel" data-i18n>Display label</label><input id="provLabel" class="cfg-input" placeholder="Self-hosted Fish Speech" /></div>
+              <div class="field">
+                <label for="provKind" data-i18n>Adapter kind</label>
+                <select id="provKind">
+                  <option value="nvidia">nvidia</option>
+                  <option value="openrouter">openrouter</option>
+                  <option value="gemini">gemini</option>
+                  <option value="openai_compatible">openai_compatible</option>
+                  <option value="fish_speech">fish_speech</option>
+                  <option value="custom">custom</option>
+                </select>
+              </div>
+              <div class="field"><label for="provEnvVar" data-i18n>Server env var name (optional)</label><input id="provEnvVar" class="cfg-input" placeholder="NVIDIA_API_KEY" /></div>
+              <div class="field"><label for="provBaseUrl" data-i18n>Base URL</label><input id="provBaseUrl" class="cfg-input" type="url" placeholder="http://127.0.0.1:8080" /></div>
+              <div class="field"><label for="provDefaultModel" data-i18n>Default model ID</label><input id="provDefaultModel" class="cfg-input" placeholder="speech-1.6" /></div>
+              <div class="field"><label for="provStages" data-i18n>Supported stages</label><input id="provStages" class="cfg-input" placeholder="stt, mt, tts" value="mt" /></div>
+            </div>
+            <div class="button-row">
+              <button type="button" class="btn btn-primary" id="provSaveBtn" data-i18n>Save provider adapter</button>
+            </div>
+            <p id="provMsg" class="hint" role="status"></p>
+          </div>
+        </details>
+      </section>
+
+      <section class="card plan" id="plan" aria-label="Recommended route">
+        <h2 data-i18n>Recommended route</h2>
+        <div class="plan-empty hint" id="planEmpty" hidden data-i18n>Pick two languages to see the route.</div>
+        <div class="plan-full" id="planFull" hidden>
+          <div class="chain" id="chain"></div>
+          <p class="plan-size hint" id="planSize"></p>
+          <p class="plan-note hint" id="planNote"></p>
+          <div class="plan-actions">
+            <button id="planInstall" class="btn btn-primary" disabled data-i18n>Install and use</button>
+            <div class="plan-progress" id="planProgress" hidden>
+              <div class="p-bar"><div class="p-fill" id="pFill"></div></div>
+              <span id="pText" class="p-text">0%</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="landscape" id="landscape" aria-label="All models">
+        <div class="land-head">
+          <h2 data-i18n>All models</h2>
+          <button id="landRefresh" class="btn" data-i18n>Refresh catalog</button>
+        </div>
+        <div class="stage-tabs" role="group" aria-label="Model stage">
+          <button class="tab" data-stage="stt" aria-pressed="true" data-i18n>Speech recognition</button>
+          <button class="tab" data-stage="mt" aria-pressed="false" data-i18n>Translation</button>
+          <button class="tab" data-stage="tts" aria-pressed="false" data-i18n>Voice</button>
+          <button class="tab" data-stage="unified" aria-pressed="false" data-i18n>Speech-to-speech</button>
+          <button class="tab" data-stage="vad" aria-pressed="false" data-i18n>Voice activity</button>
+        </div>
+        <div class="land-filter">
+          <input id="landSearch" class="land-search" placeholder="Search models…" data-i18n-placeholder="Search models…" />
+          <select id="landLang" class="lang-select"><option value="" data-i18n>All languages</option></select>
+        </div>
+        <div class="land-list card" id="landList"></div>
+
+        <details class="drawer">
+          <summary data-i18n>Add &amp; install a model (Hugging Face, local path, or BYOK provider)</summary>
+          <form id="addForm" class="drawer-body">
+            <div class="form-grid">
+              <div class="field">
+                <label for="addStage" data-i18n>Stage</label>
+                <select id="addStage">
+                  <option value="stt">Speech recognition</option>
+                  <option value="mt">Translation</option>
+                  <option value="tts">Voice</option>
+                  <option value="unified">Speech-to-speech / Multimodal</option>
+                  <option value="vad">Voice activity</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="addSourceKind" data-i18n>Source type</label>
+                <select id="addSourceKind">
+                  <option value="hf">Hugging Face repo</option>
+                  <option value="local">Local path / checkpoint</option>
+                  <option value="provider">External / BYOK provider</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="addEngine" data-i18n>Engine</label>
+                <input id="addEngine" class="cfg-input" list="dlAllEngines" placeholder="fish_speech, gemini_live, faster_whisper…" data-i18n-placeholder="fish_speech, gemini_live, faster_whisper…" />
+                <datalist id="dlAllEngines"></datalist>
+              </div>
+              <div class="field"><label for="addLangs" data-i18n>Languages</label><input id="addLangs" class="cfg-input" placeholder="en, sk" data-i18n-placeholder="en, sk" /></div>
+              <div class="field"><label for="addRef" data-i18n>Repo ID, model ID, or local path</label><input id="addRef" class="cfg-input" placeholder="fishaudio/fish-speech-1.5" data-i18n-placeholder="fishaudio/fish-speech-1.5" /></div>
+            </div>
+            <div class="cfg-checks">
+              <label class="cfg-check"><input type="checkbox" id="addAutoInstall" checked /><span data-i18n>Install / mark ready immediately</span></label>
+            </div>
+            <div class="button-row"><button type="button" class="btn btn-primary" id="addSave" data-i18n>Add &amp; install</button></div>
+            <p id="addMsg" class="hint" role="status"></p>
+          </form>
+        </details>
+      </section>
     </main>
 
+    <div id="toast" role="alert" aria-live="polite" class="toast hidden"></div>
+
     <script src="/ui/theme-toggle.js"></script>
-    <script src="/ui/shared/setup-state.js"></script>
-    <script src="/ui/shared/caps.js"></script>
-    <script src="/ui/shared/lang-picker.js"></script>
-    <script src="/ui/models/models.js?v=20261224"></script>
     <script src="/ui/i18n/i18n.js"></script>
+    <script src="/ui/models/models.js?v=20261115ds2"></script>
   </body>
 </html>

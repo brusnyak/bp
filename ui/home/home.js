@@ -37,6 +37,14 @@ document.addEventListener('DOMContentLoaded', () => {
     secs.forEach((s) => io.observe(s));
   }
 
+  /* ---------- reveal once ---------- */
+  const rv = $$('.sec h2, .sec .sub, .panel, .stage-card, .measure, .status > div, .faq-item');
+  rv.forEach((e) => e.classList.add('rv'));
+  if (reduce || !('IntersectionObserver' in window)) rv.forEach((e) => e.classList.add('in'));
+  else {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+    rv.forEach((e) => io.observe(e));
+  }
   const bars = $('.bars');
   if (bars) {
     if (reduce || !('IntersectionObserver' in window)) bars.classList.add('in');

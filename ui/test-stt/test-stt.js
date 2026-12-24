@@ -1,7 +1,7 @@
 // STT Test Page JavaScript
 // Isolated testing for Speech-to-Text functionality
 
-const WS_URL_BASE = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`;
+const WS_URL = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`;
 let websocket = null;
 let audioContext = null;
 let audioStream = null;
@@ -19,33 +19,15 @@ const micLevelFill = document.getElementById('micLevelFill');
 let isListening = false;
 let transcriptCount = 0;
 
-async function getGuestToken() {
-    const existing = localStorage.getItem('userToken') || localStorage.getItem('bp_token');
-    if (existing) return existing;
-    const res = await fetch('/api/guest', { method: 'POST' });
-    if (!res.ok) throw new Error(`Auth failed (${res.status})`);
-    const data = await res.json();
-    const token = data.token || data.access_token || '';
-    if (token) {
-        try {
-            localStorage.setItem('userToken', token);
-            localStorage.setItem('bp_token', token);
-        } catch (_) {}
-    }
-    return token;
-}
-
 // Initialize models
 initBtn.addEventListener('click', async () => {
     console.log('Initializing models...');
     setStatus('Initializing models...', 'processing');
 
     try {
-        const token = await getGuestToken();
-        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        // Use relative path - works when accessed via https://localhost:8000/ui/test-stt/test-stt.html
         const response = await fetch('/initialize?source_lang=en&target_lang=sk&tts_model_choice=piper', {
-            method: 'POST',
-            headers
+            method: 'POST'
         });
 
         const result = await response.json();
@@ -56,7 +38,7 @@ initBtn.addEventListener('click', async () => {
             initBtn.disabled = true;
             startBtn.disabled = false;
         } else {
-            setStatus('Initialization failed: ' + (result.message || 'Unknown error'), 'idle');
+            setStatus('Initialization failed: ' + result.message, 'idle');
         }
     } catch (error) {
         console.error('Initialization error:', error);
@@ -81,8 +63,10 @@ startBtn.addEventListener('click', async () => {
 
         console.log('Microphone access granted');
 
-        // Create audio context at native device rate; audio-processor.js downsamples cleanly to 16 kHz
-        audioContext = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+        // Create audio context
+        audioContext = new (window.AudioContext || window.webkitAudioContext)({
+            sampleRate: 16000
+        });
 
         console.log('AudioContext created with sample rate:', audioContext.sampleRate);
 
@@ -108,23 +92,22 @@ startBtn.addEventListener('click', async () => {
             }
         };
 
+        // Connect audio chain
+        // Create GainNode to amplify mic input (matching live-script.js)
         const gainNode = audioContext.createGain();
-        gainNode.gain.value = 1.0;
-        const silentOut = audioContext.createGain();
-        silentOut.gain.value = 0;
+        gainNode.gain.value = 4.0; // 12dB boost
+        console.log('Added GainNode with gain:', gainNode.gain.value);
 
-        // Connect audio chain: Source -> Gain -> Analyser -> Worklet -> Silent destination
+        // Connect audio chain: Source -> Gain -> Analyser -> Worklet
         micSource.connect(gainNode);
         gainNode.connect(analyser);
         analyser.connect(audioWorkletNode);
-        audioWorkletNode.connect(silentOut);
-        silentOut.connect(audioContext.destination);
 
         // Start mic level visualization
         startMicLevelVisualization();
 
-        // Connect WebSocket with session token
-        await connectWebSocket();
+        // Connect WebSocket
+        connectWebSocket();
 
         isListening = true;
         setStatus('Listening... Speak now!', 'listening');
@@ -147,17 +130,9 @@ stopBtn.addEventListener('click', () => {
 });
 
 // Connect WebSocket
-async function connectWebSocket() {
-    let token = '';
-    try {
-        token = await getGuestToken();
-    } catch (e) {
-        setStatus('Auth error: ' + e.message, 'idle');
-        return;
-    }
-    const wsUrl = token ? `${WS_URL_BASE}?token=${encodeURIComponent(token)}` : WS_URL_BASE;
-    console.log('Connecting to WebSocket:', wsUrl);
-    websocket = new WebSocket(wsUrl);
+function connectWebSocket() {
+    console.log('Connecting to WebSocket:', WS_URL);
+    websocket = new WebSocket(WS_URL);
 
     websocket.onopen = () => {
         console.log('WebSocket connected');
@@ -211,7 +186,7 @@ function stopAudioCapture() {
     }
 
     if (audioContext) {
-        audioContext.close().catch(() => {});
+        audioContext.close();
         audioContext = null;
     }
 

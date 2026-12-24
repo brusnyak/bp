@@ -33,12 +33,12 @@
     <a class="skip" href="#main" data-i18n>Skip to content</a>
     <header class="bp-header">
       <div class="bp-wrap bp-header-inner">
-        <a class="bp-brand" href="/ui/home/home.html?view=home" aria-label="Speech Translation, overview"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
+        <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
         <nav class="bp-nav" aria-label="Pages">
           <a href="/ui/live-speech/live.html" aria-current="page" data-i18n>Live speech</a>
           <a href="/ui/listen/listen.html" data-i18n>Presentation</a>
           <a href="/ui/room/room.html" data-i18n>Room</a>
-          <a href="/ui/models/models.html" data-i18n>Setup &amp; Models</a>
+          <a href="/ui/models/models.html" data-i18n>Models</a>
         </nav>
         <div class="bp-actions">
           <span class="lang-slot"></span>
@@ -86,7 +86,6 @@
         <p id="soundCheckStatus" class="hint" role="status"></p>
         <p id="virtualMicHint" class="hint" role="status"></p>
         <p id="feedbackWarning" class="hint" role="status" hidden data-i18n>Microphone is open. Use headphones or isolated audio to avoid feedback.</p>
-        <p id="setupPromptHint" class="hint" hidden>New machine or virtual cable? <a href="/ui/models/models.html?onboarding=1">Run 1-minute device setup</a>.</p>
         <div class="row row-room">
           <div class="control-group" id="room-broadcast-group">
             <label class="label" for="roomIdInput" data-i18n>Audience broadcast (room mode)</label>
@@ -147,18 +146,6 @@
                   <option value="1.25">Fastest (+25%)</option>
                 </select>
                 <p id="rateHelp" class="hint" data-i18n>Auto speeds up only while behind (up to +45%, pitch kept).</p>
-              </div>
-              <div class="control-group" id="duplex-mode-group">
-                <label class="label" for="duplexModeSelect" data-i18n>Duplex &amp; echo guard</label>
-                <select id="duplexModeSelect" class="control-select" aria-label="Full duplex echo and barge-in mode">
-                  <option value="headphones">Full duplex (headphones / virtual cable)</option>
-                  <option value="duck_during_tts">Echo guard (attenuate mic during TTS playback)</option>
-                  <option value="barge_in">Barge-in (stop TTS when speaker talks)</option>
-                </select>
-                <label class="check-row">
-                  <input type="checkbox" id="paceSyncCheckbox" checked />
-                  <span data-i18n>Match speaker cadence (prosody pace sync)</span>
-                </label>
               </div>
             </div>
           </section>
@@ -355,7 +342,6 @@
 
     <div id="notificationBar" class="notification-bar" role="alert" aria-live="assertive"></div>
     <script src="/ui/theme-toggle.js"></script>
-    <script src="/ui/shared/setup-state.js"></script>
     <script src="/ui/live-speech/session-playback.js"></script>
     <script src="/ui/shared/caps.js"></script>
     <script src="/ui/shared/lang-picker.js"></script>

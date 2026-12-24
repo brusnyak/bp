@@ -6,7 +6,7 @@
   "start_url": "/ui/live-speech/live.html",
   "scope": "/ui/",
   "display": "standalone",
-  "background_color": "#FAFAF9",
+  "background_color": "#0A1C4F",
   "theme_color": "#0A1C4F",
   "lang": "en",
   "icons": [
