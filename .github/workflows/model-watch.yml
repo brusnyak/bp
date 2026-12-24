@@ -1,0 +1,61 @@
+name: model-watch
+
+# Manual for now. To run weekly, add under "on:":
+#   schedule:
+#     - cron: "0 6 * * 1"
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    name: model watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Restore previous state
+        uses: actions/cache@v4
+        with:
+          path: cache/model_watch/state.json
+          key: model-watch-state-${{ github.run_id }}
+          restore-keys: |
+            model-watch-state-
+
+      - name: Run model watch
+        run: |
+          python scripts/model_watch.py \
+            --state cache/model_watch/state.json \
+            --report cache/model_watch/report.md \
+            --new-flag cache/model_watch/new.txt
+
+      - name: Check for new entries
+        id: check
+        if: always()
+        run: echo "has_new=$(cat cache/model_watch/new.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Open issue with report
+        if: always() && steps.check.outputs.has_new == 'true'
+        uses: peter-evans/create-issue-from-file@v6
+        with:
+          title: New speech models detected
+          content-filepath: cache/model_watch/report.md
+          labels: model-watch
+
+      - name: Persist state
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache/model_watch/state.json
+          key: model-watch-state-${{ github.run_id }}

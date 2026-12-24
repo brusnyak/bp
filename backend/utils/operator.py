@@ -1,7 +1,7 @@
 """Operator vs listener.
 
 The operator configures, installs, tests and speaks, all of which use this
-machine or the owner's API keys. Anyone else holding a guest session may only
+machine or the host's API keys. Anyone else holding a guest session may only
 listen and read status.
 
 Operator = a browser on this computer (loopback, localhost Host header, no

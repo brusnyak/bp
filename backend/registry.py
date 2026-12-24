@@ -578,6 +578,12 @@ def _register_optional() -> list:
         license_note="onyx is MIT (hixady/onyx)", resource="~500 MB model",
         notes="Cross-platform RVC via ONNX Runtime. Linux/Windows/CPU/CUDA. Pack .pth + .index → .onyx first."))
     entries.append(Capability(
+        "zonos3", "tts", factory=_tts_factory("zonos3"), probe=_in_tts("zonos3"),
+        devices=("mps", "cuda", "cpu"), streaming=True, license="commercial-ok",
+        license_note="ZONOS3-Mini weights are Apache-2.0; its runtimes are MIT",
+        resource="~4.3 GB peak on M1 Pro (saved-voice mode)",
+        notes="Local server via scripts/zonos3_serve.sh; saved-voice cloning, 43 languages; Piper speaks if it is down."))
+    entries.append(Capability(
         "fish_speech_api", "tts", factory=_tts_factory("fish_speech_api"), probe=_in_tts("fish_speech_api"),
         devices=("cpu",), streaming=False, license="commercial-ok",
         license_note="Client calls Fish Audio Cloud or self-hosted Fish Speech server",

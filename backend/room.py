@@ -229,7 +229,8 @@ async def default_translate(text: str, src: str, tgt: str) -> str:
     mt_engine = gw_prov.get("mt_provider") if gw_prov.get("mt_provider") not in (None, "", "local_modular") else gw_eng.get("mt_engine", "opus-mt")
     prov = get_provider(mt_engine)
     if prov and prov.get("kind") != "local" and "mt" in (prov.get("stages") or []) and prov.get("configured"):
-        pkey = f"provider:{mt_engine}:{prov.get('base_url') or ''}"
+        models = load_gateway_config().get("models") or {}
+        pkey = f"provider:{mt_engine}:{prov.get('base_url') or ''}:{models.get('mt') or ''}"
         if pkey not in _mt_cache:
             custom_ep = gw_prov.get("custom_endpoint") or None
             base_url = custom_ep if mt_engine == gw_prov.get("active_provider") and custom_ep else None
@@ -269,11 +270,13 @@ async def default_synth(text: str, lang: str, voice_ref: Optional[str] = None) -
     prov = get_provider(tts_engine)
     if prov and prov.get("kind") != "local" and "tts" in (prov.get("stages") or []):
         if prov.get("configured"):
-            cache_key = f"provider:{tts_engine}:{prov.get('base_url') or ''}"
+            models = load_gateway_config().get("models") or {}
+            voice = load_gateway_config().get("voice") or None
+            cache_key = f"provider:{tts_engine}:{prov.get('base_url') or ''}:{models.get('tts') or ''}:{voice or ''}"
             if cache_key not in _tts_cache:
                 custom_ep = gw_prov.get("custom_endpoint") or None
                 base_url = custom_ep if tts_engine == gw_prov.get("active_provider") and custom_ep else None
-                _tts_cache[cache_key] = (resolve_tts_for_provider(tts_engine, base_url=base_url), asyncio.Lock())
+                _tts_cache[cache_key] = (resolve_tts_for_provider(tts_engine, base_url=base_url, voice=voice), asyncio.Lock())
             tts, lock = _tts_cache[cache_key]
             speaker_wav = voice_ref or os.environ.get("BP_SPEAKER_WAV", "")
             async with lock:

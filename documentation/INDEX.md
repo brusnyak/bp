@@ -45,3 +45,6 @@ python3 scripts/check_public_tree.py
 ```
 
 Created by Yegor Brusnyak, MIT licence
+
+- [HANDOFF.md](HANDOFF.md): current state and next steps (start here)
+- [ZONOS3.md](ZONOS3.md): Zonos3-Mini saved voice, setup and measurements

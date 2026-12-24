@@ -25,6 +25,8 @@ Connect speech recognition, translation and speech synthesis; deliver captions a
 
 ## Voices, providers and API
 
+**Continuing the project? Start with [documentation/HANDOFF.md](documentation/HANDOFF.md).** A cloned voice that fits a 16 GB Mac: [Zonos3-Mini saved voice](documentation/ZONOS3.md).
+
 | Route | Voice | Needs |
 | :--- | :--- | :--- |
 | Local (default) | Generic Piper voice per language, Slovak and Czech included | nothing, runs offline |

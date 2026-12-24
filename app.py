@@ -485,7 +485,7 @@ def create_app() -> FastAPI:
             self.session_id = session_id; self.name = name; self.target_lang = target_lang
             self.ws = ws; self.mt = None; self.tts = None
 
-    _mt_cache: dict[tuple[str, str], object] = {}
+    _mt_cache: dict[tuple[str, str, str], object] = {}
     _tts_cache: dict[str, object] = {}
     _stt_cache: dict[str, object] = {}
     _room_executors: dict[tuple[str, str], ThreadPoolExecutor] = {}
@@ -507,7 +507,8 @@ def create_app() -> FastAPI:
         stt_eng = gw_prov.get("stt_provider") if gw_prov.get("stt_provider") not in (None, "", "local_modular") else gw_eng.get("stt_engine", "faster_whisper")
         prov = get_provider(stt_eng)
         if prov and prov.get("kind") != "local" and "stt" in (prov.get("stages") or []) and prov.get("configured"):
-            ckey = f"prov:{stt_eng}:{source_lang}"
+            models = load_gateway_config().get("models") or {}
+            ckey = f"prov:{stt_eng}:{source_lang}:{models.get('stt') or ''}"
             if ckey not in _stt_cache:
                 _stt_cache[ckey] = ProviderSTTAdapter(provider_id=stt_eng)
             return _stt_cache[ckey]
@@ -526,7 +527,8 @@ def create_app() -> FastAPI:
         mt_eng = gw_prov.get("mt_provider") if gw_prov.get("mt_provider") not in (None, "", "local_modular") else gw_eng.get("mt_engine", "opus-mt")
         prov = get_provider(mt_eng)
         if prov and prov.get("kind") != "local" and "mt" in (prov.get("stages") or []) and prov.get("configured"):
-            pkey = (f"prov:{mt_eng}", source_lang + ":" + target_lang)
+            models = load_gateway_config().get("models") or {}
+            pkey = (f"prov:{mt_eng}", source_lang + ":" + target_lang, models.get("mt") or "")
             if pkey not in _mt_cache:
                 custom_ep = gw_prov.get("custom_endpoint") or None
                 base_url = custom_ep if mt_eng == gw_prov.get("active_provider") and custom_ep else None
@@ -551,11 +553,13 @@ def create_app() -> FastAPI:
         tts_eng = gw_prov.get("tts_provider") if gw_prov.get("tts_provider") not in (None, "", "local_modular") else gw_eng.get("tts_engine", "piper")
         prov = get_provider(tts_eng)
         if prov and prov.get("kind") != "local" and "tts" in (prov.get("stages") or []) and prov.get("configured"):
-            ckey = f"prov:{tts_eng}:{target_lang}"
+            models = load_gateway_config().get("models") or {}
+            voice = load_gateway_config().get("voice") or None
+            ckey = f"prov:{tts_eng}:{target_lang}:{models.get('tts') or ''}:{voice or ''}"
             if ckey not in _tts_cache:
                 custom_ep = gw_prov.get("custom_endpoint") or None
                 base_url = custom_ep if tts_eng == gw_prov.get("active_provider") and custom_ep else None
-                _tts_cache[ckey] = resolve_tts_for_provider(tts_eng, base_url=base_url)
+                _tts_cache[ckey] = resolve_tts_for_provider(tts_eng, base_url=base_url, voice=voice)
             return _tts_cache[ckey]
         resolved = target_tts_engine(tts_eng if tts_eng in TTS_ENGINES else "piper", target_lang)
         if resolved not in _tts_cache:

@@ -396,6 +396,8 @@ def default_gateway_config() -> Dict[str, Any]:
             "max_listeners": int(os.environ.get("BP_ROOM_MAX_LISTENERS", "50")),
             "tts_per_lang": os.environ.get("BP_ROOM_TTS_PER_LANG", "1") != "0",
         },
+        "models": {"stt": "", "mt": "", "tts": ""},
+        "voice": "",
     }
 
 
@@ -633,6 +635,16 @@ def _key_may_go_to(env_var: str, url: str) -> bool:
     return bool({host, netloc} & allowed_key_hosts(env_var))
 
 
+def _gateway_models() -> Dict[str, str]:
+    """Read the configured per-stage models from the gateway runtime config."""
+    return (load_gateway_config().get("models") or {})
+
+
+def _gateway_voice() -> str:
+    """Read the configured voice from the gateway runtime config."""
+    return str(load_gateway_config().get("voice") or "")
+
+
 def _resolve_auth_headers(provider: Dict[str, Any], url: str) -> Dict[str, str]:
     """Headers for a request to `url`, the address actually being called."""
     headers = {"User-Agent": "bp-gateway/1.0"}
@@ -689,7 +701,7 @@ class ProviderSTTAdapter:
             raise ValueError(f"Unknown STT provider '{provider_id}'")
         self.provider = prov
         self.provider_id = provider_id
-        self.model = model_id or prov.get("default_model") or "whisper-1"
+        self.model = model_id or _gateway_models().get("stt") or prov.get("default_model") or "whisper-1"
         self.base_url = _effective_base_url(prov, base_url)
         self.last_raw = None
 
@@ -801,7 +813,7 @@ class ProviderMTAdapter:
             raise ValueError(f"Unknown MT provider '{provider_id}'")
         self.provider = prov
         self.provider_id = provider_id
-        self.model = model_id or prov.get("default_model") or "gpt-4o-mini"
+        self.model = model_id or _gateway_models().get("mt") or prov.get("default_model") or "gpt-4o-mini"
         self.base_url = _effective_base_url(prov, base_url)
         self.ctranslate2_model_dir = f"provider://{provider_id}/{self.model}"
 
@@ -985,8 +997,8 @@ class ProviderOpenAITTS:
             raise ValueError(f"Unknown TTS provider '{provider_id}'")
         self.provider = prov
         self.provider_id = provider_id
-        self.model = model_id or "gpt-4o-mini-tts"
-        self.voice = voice
+        self.model = model_id or _gateway_models().get("tts") or "gpt-4o-mini-tts"
+        self.voice = _gateway_voice() or voice or "alloy"
         self.base_url = _effective_base_url(prov, base_url)
 
     def synthesize(
@@ -1077,7 +1089,7 @@ class OpenRouterTTS:
             raise ValueError(f"Unknown TTS provider '{provider_id}'")
         self.provider = prov
         self.provider_id = provider_id
-        self.model = model_id or os.environ.get("OPENROUTER_TTS_MODEL", "").strip() or "fish-audio/s3-pro:free"
+        self.model = model_id or _gateway_models().get("tts") or os.environ.get("OPENROUTER_TTS_MODEL", "").strip() or "fish-audio/s3-pro:free"
         self.base_url = _effective_base_url(prov, base_url)
         self._ref_cache: Dict[str, str] = {}
 
@@ -1128,7 +1140,7 @@ def resolve_tts_for_provider(provider_id: str, model_id: Optional[str] = None, b
         return FishSpeechAPITTS(provider_id=provider_id, model_id=model_id, base_url=base_url)
     if prov.get("kind") == "openrouter" or provider_id == "openrouter":
         return OpenRouterTTS(provider_id=provider_id, model_id=model_id, base_url=base_url)
-    return ProviderOpenAITTS(provider_id=provider_id, model_id=model_id, base_url=base_url)
+    return ProviderOpenAITTS(provider_id=provider_id, model_id=model_id, base_url=base_url, voice=_gateway_voice() or None)
 
 
 def test_provider_connection(provider_id: str) -> Dict[str, Any]:

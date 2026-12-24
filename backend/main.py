@@ -556,7 +556,8 @@ async def _initialize_stt_model(session_data: Dict[str, Any], stt_model_size: st
             config["stt_engine"] = stt_engine
             is_remote_provider = False
     if is_remote_provider:
-        model_id = config.get("stt_model") or prov.get("default_model")
+        gw_models = load_gateway_config().get("models") or {}
+        model_id = config.get("stt_model") or gw_models.get("stt") or prov.get("default_model")
         pool_config = {"provider": stt_engine, "model": model_id, "base_url": prov.get("base_url") or ""}
         if session_data.get("stt_model") is None or session_data.get("stt_pool_config") != pool_config:
             def prov_factory():
@@ -629,12 +630,14 @@ async def _initialize_mt_model(session_data: Dict[str, Any], source_lang: str, t
     prov = get_provider(mt_engine)
     if prov and prov.get("kind") != "local" and "mt" in (prov.get("stages") or []):
         if prov.get("configured"):
+            gw_models = load_gateway_config().get("models") or {}
             custom_ep = gw_prov.get("custom_endpoint") or None
             base_url = custom_ep if mt_engine == gw_prov.get("active_provider") and custom_ep else None
             mt_models_for_session[model_key], _ = await get_pooled_model(
                 "mt", mt_engine,
                 lambda: ProviderMTAdapter(provider_id=mt_engine, base_url=base_url),
                 source=source_lang, target=target_lang, provider=mt_engine, base_url=base_url or prov.get("base_url") or "",
+                model=gw_models.get("mt") or "",
             )
             return
         if gw_prov.get("fallback_to_local", True):
@@ -697,6 +700,7 @@ async def _initialize_tts_models(session_data: Dict[str, Any], tts_model_choice:
     if prov and prov.get("kind") != "local" and "tts" in (prov.get("stages") or []):
         if prov.get("configured"):
             gw = load_gateway_config()
+            gw_models = gw.get("models") or {}
             custom_ep = (gw.get("provider") or {}).get("custom_endpoint") or None
             base_url = custom_ep if raw_choice == (gw.get("provider") or {}).get("active_provider") and custom_ep else None
             canonical = target_tts_engine(raw_choice, target)
@@ -705,6 +709,7 @@ async def _initialize_tts_models(session_data: Dict[str, Any], tts_model_choice:
                 "tts", canonical,
                 lambda: resolve_tts_for_provider(raw_choice, base_url=base_url),
                 provider=raw_choice, base_url=base_url or prov.get("base_url") or "",
+                model=gw_models.get("tts") or "", voice=gw.get("voice") or "",
             )
             session_data["tts_engine_name"] = canonical
             return
@@ -1127,11 +1132,17 @@ async def api_models_post(body: dict, session=Depends(get_current_session)):
     return {"model": model_entry, "job_id": job_id}
 
 
-def default_strategy() -> str:
-    """Default cutting strategy from env or persistent gateway config."""
+def default_strategy(source_lang: Optional[str] = None, target_lang: Optional[str] = None) -> str:
+    """Default cutting strategy from env or persistent gateway config.
+
+    German is verb-final, so translation must wait for the whole phrase.
+    BP_DEFAULT_STRATEGY still wins over everything.
+    """
     env = os.environ.get("BP_DEFAULT_STRATEGY")
     if env and env in STRATEGIES:
         return env
+    if (source_lang or "").lower().startswith("de") or (target_lang or "").lower().startswith("de"):
+        return "phrase"
     try:
         val = (load_gateway_config().get("pipeline") or {}).get("default_strategy", "agree_short")
         if val in STRATEGIES:
@@ -2834,7 +2845,7 @@ async def handle_audio_stream(websocket: WebSocket, token: Optional[str] = None)
                                 session_config["strategy"] = data["strategy"]
                                 _apply_strategy(session_config)
                             elif not session_config.get("strategy"):   # API clients that send none get the configured default, not the raw incremental knobs (they drop words)
-                                session_config["strategy"] = default_strategy()
+                                session_config["strategy"] = default_strategy(new_source_lang, new_target_lang)
                                 _apply_strategy(session_config)
                             if isinstance(data.get("incr_phrase_guard"), bool):
                                 session_config["incr_phrase_guard"] = data["incr_phrase_guard"]

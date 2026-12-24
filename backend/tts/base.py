@@ -156,6 +156,11 @@ def _higgs_audio_factory() -> HiggsAudioTTS:
     return HiggsAudioTTS(device=hardware.detect_backend("tts_clone"))
 
 
+def _zonos3_factory():
+    from backend.tts.zonos3_tts import Zonos3TTS
+    return Zonos3TTS()
+
+
 def _fish_speech_api_factory():
     from backend.providers import FishSpeechAPITTS
     return FishSpeechAPITTS()
@@ -181,6 +186,7 @@ TTS_ENGINES: Dict[str, Callable[[], object]] = {
     "piper_generic_en": _piper_generic_en_factory,
     "piper_generic_de": _piper_generic_de_factory,
     "piper_generic_fr": _piper_generic_fr_factory,
+    "zonos3": _zonos3_factory,
     "fish_speech_api": _fish_speech_api_factory,
     "openai_tts_api": _openai_tts_api_factory,
     "openrouter_tts_api": _openrouter_tts_api_factory,

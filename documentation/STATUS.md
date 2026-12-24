@@ -1,5 +1,7 @@
 # Where the project stands (2026-11-07, end of session)
 
+> **Update 2026-12-24:** current state and next steps are in [HANDOFF.md](HANDOFF.md). Zonos3-Mini saved voice is available as an opt-in engine ([ZONOS3.md](ZONOS3.md)).
+
 > **Update 2026-12-01:** XTTS v2 is **dropped**; OmniVoice (`k2-fsa/OmniVoice`, Apache-2.0, zero-shot clone) is the TTS engine on Kaggle T4. The bidirectional en↔cs real-clone run is complete (`bp-stream-demo-v2-t4`, `bp-room-mode-t4`, `bp-multi-language-t4`); per-fragment input→output ~1 s. The lag goal is now 2.0 s median (was 3.0 s). The Mac recogniser is Nemotron streaming rather than Whisper turbo; Slovak spoken input is not viable on this pipeline (CS used instead). The licence block on non-commercial engines is removed (warn only). The tables below are history and are not edited.
 
 **Verdict:** one speaker can run live translation on their own machine today. Room mode is **built, unit-tested, and run with real models on Kaggle T4** — OmniVoice serializes one TTS call at a time, so ~4 continuous speakers saturate one T4; per-fragment single-speaker streaming is ~1 s. It is a measured, working base for a technical person, not a finished product.
