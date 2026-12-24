@@ -1,7 +1,7 @@
 /* Hlas app shell service worker: cache UI shell, never cache API/WS.
    Backend remains the compute; this only makes the control-room installable
    and resilient to flaky venue networks (models/voices still served live). */
-const SHELL_CACHE = "hlas-shell-v28-lingonberry";
+const SHELL_CACHE = "hlas-shell-v29";
 const SHELL = [
   "/ui/live-speech/live.html",
   "/ui/models/models.html",
@@ -70,12 +70,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (event.request.method !== "GET") return;
-  // Generated manifests change when a language or route is added: network first, cache only as offline fallback.
-  if (url.pathname === "/ui/i18n/index.json" || url.pathname === "/ui/shared/manifest.json") {
-    event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
-    return;
-  }
-  event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || fetch(event.request))
-  );
+  // Network first: the server is local, and a cached copy would hide every `bp update`.
+  event.respondWith(fetch(event.request).catch(() => caches.match(event.request, { ignoreSearch: true })));
 });

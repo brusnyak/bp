@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
-          $PY -m pytest test/hardware_test.py test/vad_tests.py test/mt_model_tests.py test/backend_api_tests.py test/security_tests.py test/config_tests.py test/readiness_regression_test.py test/language_evidence_test.py test/incremental_tests.py test/prosody_tests.py test/mlx_guard_tests.py test/onnx_parakeet_words_test.py test/setup_plan_test.py test/tts_route_registry_test.py test/cuda_libs_test.py test/room_tests.py -q
+          $PY -m pytest test/hardware_test.py test/vad_tests.py test/mt_model_tests.py test/backend_api_tests.py test/security_tests.py test/config_tests.py test/readiness_regression_test.py test/language_evidence_test.py test/incremental_tests.py test/prosody_tests.py test/mlx_guard_tests.py test/onnx_parakeet_words_test.py test/setup_plan_test.py test/tts_route_registry_test.py test/cuda_libs_test.py test/room_tests.py test/selftest_route_tests.py test/launcher_tests.py -q
       - name: Doc claims match the saved benchmark receipts
         shell: bash
         run: |
@@ -55,3 +55,49 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
           $PY -m pip install pip-audit
           $PY -m pip_audit --path "$($PY -c 'import sysconfig;print(sysconfig.get_paths()["purelib"])')" --progress-spinner off
+
+  install:
+    name: clean install / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      PYTHONUTF8: "1"
+      BP_NO_START: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: One-command install, then start, translate and stop (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          BP_REPO="$GITHUB_WORKSPACE" BP_HOME="$RUNNER_TEMP/bp" BP_BIN="$RUNNER_TEMP/bin" bash install.sh
+          cd "$RUNNER_TEMP"
+          bin/bp start --no-open
+          python "$RUNNER_TEMP/bp/scripts/smoke.py" en-sk sk-en
+          bin/bp status
+          bin/bp stop
+      - name: One-command install, then start, translate and stop (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:BP_REPO = $env:GITHUB_WORKSPACE; $env:BP_HOME = "$env:RUNNER_TEMP\bp"; $env:BP_BIN = "$env:RUNNER_TEMP\bin"
+          powershell -ExecutionPolicy Bypass -File install.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location $env:RUNNER_TEMP
+          foreach ($c in @("start --no-open", "status")) { cmd /c "$env:BP_BIN\bp.cmd $c"; if ($LASTEXITCODE) { exit 1 } }
+          python "$env:BP_HOME\scripts\smoke.py" en-sk sk-en
+          $rc = $LASTEXITCODE
+          cmd /c "$env:BP_BIN\bp.cmd stop"
+          exit $rc
+      - name: Server log
+        if: failure()
+        shell: bash
+        run: cat "$RUNNER_TEMP/bp/logs/bp.log" || true

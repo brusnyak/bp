@@ -62,7 +62,14 @@
 
   async function fetchHardwareSafe() {
     try {
-      const r = await fetch('/api/hardware', { cache: 'no-store' });
+      let token = localStorage.getItem('userToken');
+      const get = () => fetch('/api/hardware', { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      let r = await get();
+      if (r.status === 401) {  // no token yet, or one signed by an earlier server
+        token = (await (await fetch('/api/guest', { method: 'POST' })).json()).token;
+        localStorage.setItem('userToken', token);
+        r = await get();
+      }
       if (!r.ok) return null;
       return await r.json();
     } catch {

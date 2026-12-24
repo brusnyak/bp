@@ -80,11 +80,12 @@
 
   var htmlEn = new WeakMap();
   function translateHtml(el) {
-    var en = htmlEn.get(el);
-    if (!en) { en = norm(el.innerHTML); htmlEn.set(el, en); }
-    var tr = cur === 'en' ? null : lookup(en);
-    el.textContent = tr || el.dataset.en || en;
-    if (!tr && !el.dataset.en) el.dataset.en = en;
+    var src = htmlEn.get(el);
+    // textContent, not innerHTML: innerHTML keeps "&amp;", which would be written back literally.
+    if (!src) { src = { text: norm(el.textContent), html: norm(el.innerHTML), own: el.innerHTML }; htmlEn.set(el, src); }
+    var tr = cur === 'en' ? null : (lookup(src.text) || lookup(src.html));
+    if (tr) { el.textContent = tr; src.changed = true; }
+    else if (src.changed) { el.innerHTML = src.own; src.changed = false; }
   }
 
   function apply(root) {

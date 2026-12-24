@@ -97,3 +97,5 @@ package.json
 package-lock.json
 tsconfig.json
 bun.lock
+
+.bp-profile

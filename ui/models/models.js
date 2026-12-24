@@ -78,19 +78,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const goal = $('setupGoal').value;
     const provider = $('setupProvider').value;
 
+    await ensureToken();
     const hw = await window.BPSetupState.fetchHardwareSafe();
     if (hw) {
       detectedHardware = hw;
       $('hwOs').textContent = `${hw.os} (${hw.arch})`;
       $('hwCpu').textContent = `${hw.cpu_cores} cores`;
       $('hwRam').textContent = `${hw.ram_gb} GB`;
-      $('hwGpu').textContent = hw.gpu && hw.gpu.name ? `${hw.gpu.name} (${hw.gpu.vram_gb || '?'} GB)` : (hw.gpu?.backend || 'CPU only').toUpperCase();
+      $('hwGpu').textContent = hw.gpu && hw.gpu.name ? `${hw.gpu.name}${hw.gpu.vram_gb ? ` (${hw.gpu.vram_gb} GB)` : ''}` : (hw.gpu?.backend || 'CPU only').toUpperCase();
       renderCableGuide(detectDefaultOsTab(hw.os));
     }
 
     try {
       const params = new URLSearchParams({ src, tgt, goal, provider, profile });
-      const res = await fetch(`/api/route/plan?${params.toString()}`, { cache: 'no-store' });
+      const res = await fetch(`/api/route/plan?${params.toString()}`, { cache: 'no-store', headers: authHeaders() });
       if (res.ok) {
         currentPlan = await res.json();
         renderPlan(currentPlan);
@@ -150,9 +151,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const q = $('catalogSearch').value.trim();
     const stage = $('catalogStage').value;
     const profile = $('profileSelect').value || 'this';
+    await ensureToken();
     try {
       const [catRes, provRes] = await Promise.all([
-        fetch(`/api/catalog?${new URLSearchParams({ q, stage, profile }).toString()}`, { cache: 'no-store' }),
+        fetch(`/api/catalog?${new URLSearchParams({ q, stage, profile }).toString()}`, { cache: 'no-store', headers: authHeaders() }),
         fetch('/api/providers', { cache: 'no-store' }),
       ]);
       if (catRes.ok) {

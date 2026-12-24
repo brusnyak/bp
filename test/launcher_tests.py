@@ -50,3 +50,20 @@ def test_start_without_setup_says_what_to_do(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("BP_PORT", "8799")
     assert bp_cli.main(["start", "--no-open"]) == 2
     assert "bp setup" in capsys.readouterr().out
+
+
+def test_bare_bp_means_start(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(bp_cli, "ROOT", tmp_path)
+    monkeypatch.setenv("BP_PORT", "8799")
+    assert bp_cli.main([]) == 2
+    assert "bp setup" in capsys.readouterr().out
+
+
+def test_setup_installs_the_detected_profile(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(bp_cli, "ROOT", tmp_path)
+    monkeypatch.setattr(bp_cli, "_detect_profile", lambda: "cpu")
+    monkeypatch.setattr(bp_cli.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or type("R", (), {"returncode": 0})())
+    assert bp_cli.main(["setup"]) == 0
+    assert calls[0][calls[0].index("--profile") + 1] == "cpu"
+    assert (tmp_path / ".bp-profile").read_text() == "cpu"
