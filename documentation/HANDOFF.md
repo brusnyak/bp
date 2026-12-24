@@ -6,21 +6,25 @@
 
 - Live pipeline: speech to text, translation, voice; browser UI in `ui/`.
 - Pluggable engines and cloud providers (`backend/registry.py`, `backend/providers.py`).
-- Hardware detection: `backend/hardware.py`, `GET /hardware`, `scripts/setup.py`.
+- Install and run: `install.sh` / `install.ps1`, then `bp` (`scripts/bp_cli.py`).
+- Setup page: hardware, recommended route, self-test (`POST /api/pipeline/selftest`), virtual cable guide.
 - New: Zonos3 saved voice, opt-in ([ZONOS3.md](ZONOS3.md)).
 - New: chosen model and voice reach the providers; German waits for the whole phrase.
 - New: `scripts/model_watch.py` lists new speech models.
 
 Check before any merge: `make test && make check-docs && make check-public && make check-ui`
 
+## Checked 2026-12-24
+- One-command install, start, translate and stop: Windows, Ubuntu and macOS (CI), an ARM Linux VM, an Apple M1.
+- Live page and Presentation (one presenter, one listener) in Chrome with recorded speech as the microphone.
+- Not checked: a real microphone, a second physical device, Room page in two browsers, any meeting app, a real hall.
+- CPU-only recognition takes 2 to 5 s per sentence on small machines: use a GPU or Apple Silicon for live use.
+
 ## Do next, in order
 
-### 1. Setup page (first thing a visitor sees)
-- Detect OS, chip, memory, GPU.
-- Show **one** recommended setup, **why** in one line, then alternatives.
-- One button: install, download, test, start.
-- Short text, one decision per screen.
-- Base numbers on measurements; label anything estimated.
+### 1. Real devices and a meeting app
+- Listener on a phone over the same network (`BP_HOST=0.0.0.0 bp`; the operator link is in `bp logs`).
+- Translated audio into a meeting through a virtual cable; record the delay.
 
 ### 2. Stay up to date
 - Model watch exists but only **finds** models. Run it: `python scripts/model_watch.py`
