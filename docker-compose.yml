@@ -1,72 +1,18 @@
-# BP — Docker Compose for server deployment
-#
-# Local single-user tool. Published port is loopback-only by default.
-# Explicit LAN use: change the published address to 0.0.0.0 and review HTTPS,
-# participant consent and local recording access before sharing the listener link.
-# An empty JWT_SECRET generates /app/.jwt_secret on the first start; it survives
-# container restarts. Supply JWT_SECRET to preserve sessions across recreation.
-#   docker compose up -d
-#
-# Environment overrides: copy .env.example to .env and edit, or set
-# variables directly in the environment before `docker compose up`.
-
 services:
   bp:
     build: .
     container_name: bp-server
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:3000:3000"
     environment:
-      - BP_HOST=0.0.0.0
-      - BP_PORT=8000
-      - BP_DEVICE=auto
-      - BP_COMPUTE_TYPE=int8
-      - BP_MT_DEVICE=cpu
-      - BP_HTTPS=0
-      - BP_DISABLE_RATE_LIMIT=0
-      - BP_LOG_SESSIONS=0
+      - HOST=0.0.0.0
+      - PORT=3000
       - JWT_SECRET=${JWT_SECRET:-}
-    volumes:
-      # Persist speaker voices and session data across restarts
-      - ./speaker_voices:/app/speaker_voices:rw
-      - ./processed:/app/processed:rw
-      - ./certs:/app/certs:ro
-      # Optional: mount pre-converted CT2 models to skip conversion on startup
-      - ./ct2_models:/app/ct2_models:ro
-    # For NVIDIA GPU servers, uncomment the deploy section and install
-    # the NVIDIA Container Toolkit on the host:
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: 1
-    #           capabilities: [gpu]
-    # Set BP_DEVICE=cuda and BP_COMPUTE_TYPE=float16 above for GPU.
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/hardware"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 60s
-
-# Optional reverse proxy with TLS termination (for LAN/internet exposure)
-# Uncomment and configure if you want HTTPS + WSS on the wire:
-#
-#  traefik:
-#    image: traefik:v2.11
-#    container_name: bp-traefik
-#    command:
-#      - "--api.insecure=true"
-#      - "--providers.docker=true"
-#      - "--entrypoints.web.address=:80"
-#      - "--entrypoints.websecure.address=:443"
-#    ports:
-#      - "80:80"
-#      - "443:443"
-#    volumes:
-#      - /var/run/docker.sock:/var/run/docker.sock:ro
-#      - ./certs:/etc/traefik/certs:ro
-#    depends_on:
-#      - bp
+      start_period: 10s

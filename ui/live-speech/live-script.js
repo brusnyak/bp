@@ -252,13 +252,60 @@ document.addEventListener('DOMContentLoaded', () => {
     let soundCheckStream = null;
     let soundCheckRecorder = null;
 
+    const duplexModeSelect = document.getElementById('duplexModeSelect');
+    const paceSyncCheckbox = document.getElementById('paceSyncCheckbox');
+    const setupPromptHint = document.getElementById('setupPromptHint');
+
+    if (setupPromptHint && window.BPSetupState) {
+        const cal = window.BPSetupState.readCalibration();
+        setupPromptHint.hidden = Boolean(cal && cal.calibrated);
+    }
+
+    const getDuplexMode = () => (duplexModeSelect ? duplexModeSelect.value : 'headphones');
+    if (duplexModeSelect) {
+        try { duplexModeSelect.value = localStorage.getItem('bp.duplexMode') || 'headphones'; } catch {}
+        duplexModeSelect.addEventListener('change', () => {
+            try { localStorage.setItem('bp.duplexMode', duplexModeSelect.value); } catch {}
+            if (mainAudioWorkletNode && mainAudioWorkletNode.port) {
+                mainAudioWorkletNode.port.postMessage({ type: 'duplex_gate', gain: 1.0 });
+            }
+        });
+    }
+    if (paceSyncCheckbox) {
+        try {
+            const savedPace = localStorage.getItem('bp.paceSync');
+            if (savedPace !== null) paceSyncCheckbox.checked = savedPace !== '0';
+        } catch {}
+        paceSyncCheckbox.addEventListener('change', () => {
+            try { localStorage.setItem('bp.paceSync', paceSyncCheckbox.checked ? '1' : '0'); } catch {}
+        });
+    }
+
     let starting = false;
     // Playback timing goes to the server session log (BP_LOG_SESSIONS=1) so lag can be split into chunking, recognition and playback queueing.
     const playback = new SessionPlayback({ adaptive: true, makeAudio: url => {
         const audio = new Audio(url);
         audio.addEventListener('ended', () => { if (isStreaming) setRouteStatus('Listening'); });
         return audio;
-    }, onEvent: e => { if (window.lagTimeline) window.lagTimeline.playbackEvent(e); if (isStreaming && e.event === 'tts_play_start') setRouteStatus('Speaking');  try { if (websocket && websocket.readyState === 1) websocket.send(JSON.stringify({ type: 'client_event', t_ms: Math.round(performance.timeOrigin + performance.now()), ...e })); } catch (_) {} }, onError: error => {
+    }, onEvent: e => {
+        if (window.lagTimeline) window.lagTimeline.playbackEvent(e);
+        const dMode = getDuplexMode();
+        if (e.event === 'tts_play_start') {
+            if (isStreaming) setRouteStatus('Speaking');
+            if (mainAudioWorkletNode && mainAudioWorkletNode.port && dMode === 'duck_during_tts') {
+                mainAudioWorkletNode.port.postMessage({ type: 'duplex_gate', gain: 0.1 });
+            }
+            try { if (websocket && websocket.readyState === 1) websocket.send(JSON.stringify({ type: 'duplex_state', playback_active: true, mode: dMode })); } catch (_) {}
+        } else if (e.event === 'tts_ended' || e.event === 'tts_interrupted') {
+            if (mainAudioWorkletNode && mainAudioWorkletNode.port) {
+                mainAudioWorkletNode.port.postMessage({ type: 'duplex_gate', gain: 1.0 });
+                if (dMode === 'duck_during_tts') mainAudioWorkletNode.port.postMessage('clear_buffer');
+            }
+            if (isStreaming) setRouteStatus('Listening');
+            try { if (websocket && websocket.readyState === 1) websocket.send(JSON.stringify({ type: 'duplex_state', playback_active: false, mode: dMode })); } catch (_) {}
+        }
+        try { if (websocket && websocket.readyState === 1) websocket.send(JSON.stringify({ type: 'client_event', t_ms: Math.round(performance.timeOrigin + performance.now()), ...e })); } catch (_) {}
+    }, onError: error => {
         stopRealtimeAudioStreaming();
 
         updateStartAvailability();
@@ -275,7 +322,15 @@ document.addEventListener('DOMContentLoaded', () => {
         rateSelect.addEventListener('change', applyRate);
         applyRate();
     }
-    const setRouteStatus = text => { if (routeStatus) routeStatus.textContent = text; };
+    const setRouteStatus = text => {
+        if (!routeStatus) return;
+        routeStatus.textContent = text;
+        const t = String(text || '');
+        if (/^(Listening|Speaking|Translating)\b/.test(t)) routeStatus.dataset.state = 'live';
+        else if (/^Ready\b/.test(t)) routeStatus.dataset.state = 'ready';
+        else if (/lost|unavailable|expired|timed out|error|failed|denied/i.test(t)) routeStatus.dataset.state = 'error';
+        else routeStatus.dataset.state = 'idle';
+    };
     const deviceFingerprint = () => `${document.getElementById('audioInputSelect').value}|${selectedAudioOutputDeviceId || ''}`;
     let pendingPreparation = null;
     const finishPreparation = ready => {
@@ -393,10 +448,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof event.data === 'string') {
                 const message = JSON.parse(event.data);
                 if (message.type === 'audio_level') {
-                    // Backend sends RMS values (0-1 range)
-                    // Pass raw RMS to updateMainMicLevel for EMA smoothing and sqrt scaling
                     const rms = message.level || 0;
                     updateMainMicLevel(rms);
+                    if (isStreaming && playback.current && getDuplexMode() === 'barge_in' && rms >= 0.055) {
+                        playback.interrupt();
+                        logActivity('Barge-in triggered: speaker interrupted active TTS playback', 'info');
+                    }
                 } else if (message.type === 'models_loading_status') {
                     if (!pendingPreparation) return;
                     if (message.route_status) logActivity(JSON.stringify(message.route_status), 'info');
@@ -443,10 +500,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (ttsLatencyEl) ttsLatencyEl.textContent = (message.metrics.tts_time || 0).toFixed(2) + 's';
                     if (totalLatencyEl) totalLatencyEl.textContent = (message.metrics.total_latency || 0).toFixed(2) + 's';
 
-                    // Update activity log
-                    logActivity(`Processed speech: STT ${(message.metrics.stt_time || 0).toFixed(2)}s, MT ${(message.metrics.mt_time || 0).toFixed(2)}s, TTS ${(message.metrics.tts_time || 0).toFixed(2)}s`, 'info');
+                    const wpsInfo = message.metrics.source_wps ? `, pace ${message.metrics.source_wps} w/s (scale ${message.metrics.length_scale || 1})` : '';
+                    const stepMsg = message.metrics.adaptive_step_down ? ' [adaptive step-down active]' : '';
+                    logActivity(`Processed speech: STT ${(message.metrics.stt_time || 0).toFixed(2)}s, MT ${(message.metrics.mt_time || 0).toFixed(2)}s, TTS ${(message.metrics.tts_time || 0).toFixed(2)}s${wpsInfo}${stepMsg}`, message.metrics.adaptive_step_down ? 'warning' : 'info');
 
-                    // Update settings status
                     const settingsStatusText = document.getElementById('settingsStatusText');
                     if (settingsStatusText) {
                         settingsStatusText.textContent = `Last processed: ${new Date().toLocaleTimeString()} | Total: ${(message.metrics.total_latency || 0).toFixed(2)}s`;
@@ -546,18 +603,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.log(`Frontend: Audio Track ${index}: id=${track.id}, label=${track.label}, readyState=${track.readyState}, enabled=${track.enabled}`);
             });
 
-            // Explicitly set sample rate to 16000 Hz for consistency with backend
-            mainAudioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+            // Capture at the device's native sample rate and downsample cleanly to 16 kHz inside audio-processor.js
+            mainAudioContext = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
             console.log('Frontend: AudioContext created with sampleRate:', mainAudioContext.sampleRate, 'and state:', mainAudioContext.state);
 
-            // Ensure AudioContext is running, especially after user gesture
             if (mainAudioContext.state === 'suspended') {
                 await mainAudioContext.resume();
                 console.log('Frontend: AudioContext resumed to state:', mainAudioContext.state);
             }
             await mainAudioContext.audioWorklet.addModule('/ui/live-speech/audio-processor.js');
             if (generation !== captureGeneration) return;
-            if (mainAudioContext.sampleRate !== 16000) throw new Error('This browser did not provide 16 kHz capture. Use a supported browser.');
+            logActivity(`Audio capture initialized (${mainAudioContext.sampleRate} Hz → 16000 Hz anti-aliased PCM)`, 'info');
             mainMicrophone = mainAudioContext.createMediaStreamSource(mainAudioStream);
             mainAnalyser = mainAudioContext.createAnalyser();
             mainGainNode = mainAudioContext.createGain(); // Assign to global mainGainNode
@@ -749,28 +805,28 @@ document.addEventListener('DOMContentLoaded', () => {
         const ctx = pipCtx;
         const w = pipCanvas.width, h = pipCanvas.height;
 
-        // Dark glass background with subtle vignette
+        // FEI Navy glass background
         const bg = ctx.createLinearGradient(0, 0, 0, h);
-        bg.addColorStop(0, 'rgba(8, 16, 40, 0.95)');
-        bg.addColorStop(1, 'rgba(4, 8, 20, 0.98)');
+        bg.addColorStop(0, 'rgba(6, 17, 48, 0.96)');
+        bg.addColorStop(1, 'rgba(10, 28, 79, 0.98)');
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
 
-        // Top accent bar (brand color)
+        // Top accent bar (Lingonberry)
         ctx.fillStyle = '#C41E3A';
         ctx.fillRect(0, 0, w, 4);
 
         // Subtle inner glow at top
         const glow = ctx.createLinearGradient(0, 4, 0, 24);
-        glow.addColorStop(0, 'rgba(196, 30, 58, 0.15)');
+        glow.addColorStop(0, 'rgba(196, 30, 58, 0.16)');
         glow.addColorStop(1, 'rgba(196, 30, 58, 0)');
         ctx.fillStyle = glow;
         ctx.fillRect(0, 4, w, 20);
 
         // Title
-        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillStyle = 'rgba(250, 250, 249, 0.68)';
         ctx.font = '500 13px system-ui, -apple-system, sans-serif';
-        ctx.fillText('Hlas · live subtitles', 20, 26);
+        ctx.fillText('Live Subtitles', 20, 26);
 
         const hasText = (pipLines.transcript || pipLines.translation).trim();
         let y = 56;
@@ -778,18 +834,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const maxW = w - 40;
 
         if (!hasText) {
-            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.fillStyle = 'rgba(250, 250, 249, 0.45)';
             ctx.font = '400 18px system-ui, -apple-system, sans-serif';
             ctx.fillText('…waiting for speech…', 20, y + lineH);
             return;
         }
 
-        // Source transcript (white, slightly larger)
-        ctx.fillStyle = '#ffffff';
+        // Source transcript (crisp warm white)
+        ctx.fillStyle = '#FAFAF9';
         ctx.font = '400 22px system-ui, -apple-system, sans-serif';
         wrapPipText(ctx, pipLines.transcript, maxW, 3).forEach((l) => {
-            // Subtle text shadow for readability
-            ctx.shadowColor = 'rgba(0,0,0,0.6)';
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
             ctx.shadowBlur = 2;
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 1;
@@ -801,7 +856,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Divider
         y += 6;
-        ctx.strokeStyle = 'rgba(196, 30, 58, 0.5)';
+        ctx.strokeStyle = 'rgba(255, 122, 138, 0.45)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(20, y);
@@ -809,9 +864,9 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.stroke();
         y += 10;
 
-        // Translation (green, slightly smaller)
-        ctx.fillStyle = '#5eead4'; // softer green
-        ctx.font = '400 20px system-ui, -apple-system, sans-serif';
+        // Translation (bright soft Lingonberry rose for high legibility on Navy)
+        ctx.fillStyle = '#FF99A6';
+        ctx.font = '500 20px system-ui, -apple-system, sans-serif';
         wrapPipText(ctx, pipLines.translation, maxW, 3).forEach((l) => {
             ctx.shadowColor = 'rgba(0,0,0,0.6)';
             ctx.shadowBlur = 2;
@@ -939,6 +994,8 @@ document.addEventListener('DOMContentLoaded', () => {
             silence_timeout_ms: silenceTimeoutMs,
             max_segment_ms: maxSegmentMs,
             strategy: (document.getElementById('strategySelect') || {}).value || undefined,
+            duplex_mode: getDuplexMode(),
+            pace_sync: paceSyncCheckbox ? Boolean(paceSyncCheckbox.checked) : true,
             ...((() => {
                 const r = (document.getElementById('roomIdInput')?.value.trim() || new URLSearchParams(location.search).get('room') || '').trim();
                 return r ? { room_id: r } : {};

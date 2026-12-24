@@ -32,6 +32,25 @@ stop() is terminal: it bumps generation, revokes blob URLs and ignores stale eve
                 this.current = null;
             }
         }
+        interrupt() {
+            if (!this.active) return;
+            this.queue = [];
+            if (this.current) {
+                const { audio, url } = this.current;
+                audio.onended = null;
+                audio.onerror = null;
+                audio.pause();
+                audio.removeAttribute('src');
+                this.urls.revokeObjectURL(url);
+                this.current = null;
+                this.onEvent({ event: 'tts_interrupted' });
+            }
+        }
+        duck(volume = 0.25) {
+            if (this.current && this.current.audio) {
+                this.current.audio.volume = Math.max(0, Math.min(1, Number(volume) || 0.25));
+            }
+        }
         async enqueue(blob, sink = '') {
             if (!this.active) return;
             let duration = 0;

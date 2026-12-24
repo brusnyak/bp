@@ -47,4 +47,8 @@ python3 scripts/check_public_tree.py
 Created by Yegor Brusnyak, MIT licence
 
 - [HANDOFF.md](HANDOFF.md): current state and next steps (start here)
+- [STATUS.md](STATUS.md): dated capability checks and engineering log
 - [ZONOS3.md](ZONOS3.md): Zonos3-Mini saved voice, setup and measurements
+- [DESIGN.md](../DESIGN.md): Lingonberry & Navy design system tokens and navigation contract
+- [Thesis Report (FEI STU SK)](thesis/BAKALARSKA_PRACA_FEI_STU.md): full technical Bachelor's thesis draft aligned with ÚMIKT FEI STU rules + SVG architecture diagrams in `visuals/`
+- [Python & UI Sync Guide](patches/README.md): portable frontend files and `backend_adaptive_duplex.patch` for local `brusnyak/bp` checkouts
