@@ -1,21 +1,23 @@
-/* Design tokens: the single source for the Live and Models pages (direction A, "lingonberry-quiet").
-   Load AFTER global-styles.css. Page CSS may use only var(--bp-*) for color, space, type, radius, motion and z-index.
-   scripts/lint_tokens.py enforces this and checks every text/surface pair for WCAG contrast (AA 4.5, large/UI 3.0). */
+/* Design tokens: single source of truth across all surfaces.
+   Lingonberry & Navy palette on warm stone surfaces, quantized 4px spacing scale,
+   restrained typographic weights (400/500/600), crisp 1px hairlines. */
 :root {
   /* color: light */
   --bp-bg: #FAFAF9;
   --bp-surface: #FFFFFF;
+  --bp-bg-subtle: #F3F2F0;
   --bp-text: #1C1917;
   --bp-muted: #57534E;
   --bp-hairline: #E7E5E4;
   --bp-control: #767676;
   --bp-accent: #C41E3A;
+  --bp-accent-hover: #8A0F24;
   --bp-on-accent: #FFFFFF;
   --bp-success: #15803D;
   --bp-warning: #92400E;
   --bp-danger: #B91C1C;
   --bp-on-danger: #FFFFFF;
-  --bp-shadow: rgba(28, 25, 23, 0.12);
+  --bp-shadow: rgba(28, 25, 23, 0.06);
 
   /* space (4 px base) */
   --bp-s1: 0.25rem;
@@ -25,67 +27,80 @@
   --bp-s5: 1.25rem;
   --bp-s6: 1.5rem;
   --bp-s8: 2rem;
+  --bp-s10: 2.5rem;
+  --bp-s12: 3rem;
 
   --bp-control-h: 2.75rem;
 
   /* type */
-  --bp-font-ui: var(--font-body, system-ui, sans-serif);
-  --bp-font-title: var(--font-heading, Georgia, serif);
+  --bp-font-ui: var(--font-body, system-ui, -apple-system, sans-serif);
+  --bp-font-title: var(--font-body, system-ui, -apple-system, sans-serif);
+  --bp-font-serif: var(--font-heading, Georgia, serif);
   --bp-t-xs: 0.75rem;
-  --bp-t-sm: 0.85rem;
+  --bp-t-sm: 0.875rem;
   --bp-t-md: 1rem;
-  --bp-t-lg: 1.25rem;
-  --bp-t-xl: 1.65rem;
+  --bp-t-lg: 1.1875rem;
+  --bp-t-xl: 1.5rem;
   --bp-t-2xl: 2rem;
-  --bp-t-reading: clamp(1.15rem, 1.5vw, 1.55rem);
+  --bp-t-reading: clamp(1.125rem, 1.4vw, 1.45rem);
 
   /* radius, elevation, motion, layers */
-  --bp-r-sm: 0.25rem;
+  --bp-r-sm: 0.375rem;
   --bp-r-md: 0.5rem;
   --bp-r-lg: 0.75rem;
-  --bp-r-pill: 999px;
+  --bp-r-pill: 0.5rem;
   --bp-elev-1: 0 1px 2px var(--bp-shadow);
-  --bp-elev-2: 0 6px 18px var(--bp-shadow);
+  --bp-elev-2: 0 8px 24px var(--bp-shadow);
   --bp-dur-fast: 0.15s;
-  --bp-dur: 0.3s;
+  --bp-dur: 0.25s;
   --bp-ease: cubic-bezier(0.2, 0, 0, 1);
   --bp-z-skip: 100;
+  --bp-z-sticky: 50;
   --bp-z-modal: 100;
   --bp-z-toast: 200;
 
-  /* bridge: re-point the legacy names that shared CSS and JS still read, on these pages only */
+  /* bridge to legacy CSS variables */
   --primary-color: var(--bp-accent);
+  --primary-color-dark: var(--bp-accent-hover);
   --text-color: var(--bp-text);
   --secondary-color: var(--bp-muted);
   --secondary-text-grey: var(--bp-muted);
   --surface-color: var(--bp-surface);
   --background-color-start: var(--bp-bg);
+  --background-color-end: var(--bp-bg-subtle);
   --border-color: var(--bp-hairline);
   --danger-color: var(--bp-danger);
   --log-success-color: var(--bp-success);
+  --log-warning-color: var(--bp-warning);
   --green: var(--bp-success);
   --orange: var(--bp-warning);
   --shadow-color: var(--bp-shadow);
   --ease: var(--bp-ease);
 }
+
 [data-theme="dark"] {
   --bp-bg: #141214;
   --bp-surface: #1E1B1F;
+  --bp-bg-subtle: #282429;
   --bp-text: #F5F5F4;
   --bp-muted: #A8A29E;
   --bp-hairline: #3A3538;
-  --bp-control: #8E8E93;
+  --bp-control: #7A7278;
   --bp-accent: #FF7A8A;
+  --bp-accent-hover: #FFA3AE;
   --bp-on-accent: #141214;
   --bp-success: #4ADE80;
   --bp-warning: #FBBF24;
   --bp-danger: #F87171;
   --bp-on-danger: #141214;
-  --bp-shadow: rgba(0, 0, 0, 0.5);
+  --bp-shadow: rgba(0, 0, 0, 0.45);
 }
+
 @media (prefers-reduced-motion: reduce) {
   :root { --bp-dur-fast: 0s; --bp-dur: 0s; }
 }
 
-/* pages that load this file take the token surface, not the shared marketing gradient */
-body { background: var(--bp-bg); color: var(--bp-text); }
+body {
+  background: var(--bp-bg);
+  color: var(--bp-text);
+}

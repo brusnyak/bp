@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/ui/vendor/material-symbols.css" />
   <link rel="stylesheet" href="/ui/global-styles.css" />
   <link rel="stylesheet" href="/ui/tokens.css?v=20261115-ds" />
+  <script src="/ui/shared/audio-capture.js"></script>
   <link rel="stylesheet" href="/ui/app.css?v=20261115-ds" />
   <link rel="stylesheet" href="/ui/room/room-style.css?v=20261115ds" />
 </head>
@@ -20,12 +21,12 @@
   <a class="skip" href="#main" data-i18n>Skip to content</a>
   <header class="bp-header">
     <div class="bp-wrap bp-header-inner">
-      <a class="bp-brand" href="/" aria-label="Speech Translation, home"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
+      <a class="bp-brand" href="/ui/home/home.html?view=home" aria-label="Speech Translation, overview"><span class="bp-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span><span>Speech Translation</span></a>
       <nav class="bp-nav" aria-label="Pages">
         <a href="/ui/live-speech/live.html" data-i18n>Live speech</a>
         <a href="/ui/listen/listen.html" data-i18n>Presentation</a>
         <a href="/ui/room/room.html" aria-current="page" data-i18n>Room</a>
-        <a href="/ui/models/models.html" data-i18n>Models</a>
+        <a href="/ui/models/models.html" data-i18n>Setup &amp; Models</a>
       </nav>
       <div class="bp-actions">
         <span class="lang-slot"></span>
@@ -225,8 +226,8 @@
       let micOn = false;
       let micStream = null;
       let micProcessor = null;
-      let micAudioCtx = null;
       let ctx = null;
+      let nextPlayAt = 0;
       let speakers = {};
       let captions = [];
 
@@ -469,39 +470,32 @@
         if (micOn) { stopMic(); return; }
         try {
           micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          micAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-          const src = micAudioCtx.createMediaStreamSource(micStream);
-          const proc = micAudioCtx.createScriptProcessor(4096, 1, 1);
-          const silent = micAudioCtx.createGain();
-          silent.gain.value = 0;
-          proc.onaudioprocess = e => {
-            const data = e.inputBuffer.getChannelData(0);
-            let rms = 0;
-            for (let i = 0; i < data.length; i++) rms += data[i] * data[i];
-            rms = Math.sqrt(rms / data.length);
-            updateMicMeter(rms);
-            if (currentWS && currentWS.readyState === WebSocket.OPEN && micOn) {
-              currentWS.send(data.slice().buffer);
-            }
-          };
-          src.connect(proc);
-          proc.connect(silent);
-          silent.connect(micAudioCtx.destination);
-          micProcessor = proc;
+          micProcessor = await window.BPAudioCapture.start16kCapture({
+            stream: micStream,
+            onLevel: (rms) => updateMicMeter(rms),
+            onFrame: (frame) => {
+              if (currentWS && currentWS.readyState === WebSocket.OPEN && micOn) {
+                currentWS.send(frame.buffer);
+              }
+            },
+          });
           micOn = true;
           $('micBtn').textContent = t('stopMic');
           $('micBtn').classList.add('btn-danger');
-          $('micStatus').textContent = t('you') + ' — ' + t('speaking');
+          $('micStatus').textContent = `${t('you')} — ${t('speaking')} (${micProcessor.sampleRate}→16k Hz)`;
         } catch (e) {
           $('micStatus').textContent = 'Mic access denied: ' + e.message;
         }
       };
 
       function stopMic() {
+        const wasOn = micOn;
         micOn = false;
-        if (micProcessor) { micProcessor.disconnect(); micProcessor = null; }
-        if (micAudioCtx) { micAudioCtx.close().catch(() => {}); micAudioCtx = null; }
+        if (micProcessor) { micProcessor.stop(); micProcessor = null; }
         if (micStream) { micStream.getTracks().forEach(tr => tr.stop()); micStream = null; }
+        if (wasOn && currentWS && currentWS.readyState === WebSocket.OPEN) {
+          try { currentWS.send(JSON.stringify({ type: 'flush' })); } catch (_) {}
+        }
         $('micBtn').textContent = t('startMic');
         $('micBtn').classList.remove('btn-danger');
         $('micStatus').textContent = t('micHint');
@@ -560,7 +554,7 @@
         captions.forEach(c => {
           const card = document.createElement('div');
           card.className = 'caption-card' + (c.lang === myLang ? ' mine-lang' : ' other-lang');
-          const who = c.speaker === myId ? t('you') : c.speaker;
+          const who = c.id && c.id === myId ? t('you') : c.speaker;
           card.innerHTML = `
             <div class="caption-head"><span class="caption-who">${escapeHtml(who)}</span><span class="caption-lang">${escapeHtml((c.lang || myLang).toUpperCase())}</span></div>
             <div class="caption-text">${escapeHtml(c.text)}</div>
@@ -584,7 +578,9 @@
             const s = ctx.createBufferSource();
             s.buffer = a;
             s.connect(ctx.destination);
-            s.start();
+            const when = Math.max(ctx.currentTime, nextPlayAt);
+            s.start(when);
+            nextPlayAt = when + a.duration;
           }).catch(() => {});
         } catch (_) {}
       }

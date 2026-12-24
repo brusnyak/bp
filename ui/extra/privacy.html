@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#0A1C4F">
     <title>Privacy Policy · Real-Time Speech Translation</title>
     <meta name="description" content="What Real-Time Speech Translation processes, stores and shares.">
     <script>document.documentElement.classList.add("js");</script>
@@ -17,12 +18,12 @@
     <a class="skip" href="#main">Skip to content</a>
     <header class="bar" id="bar">
         <div class="wrap">
-            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+            <a class="brand" href="/ui/home/home.html?view=home"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
             <nav aria-label="Pages">
                 <a href="/ui/live-speech/live.html">Live speech</a>
                 <a href="/ui/listen/listen.html">Presentation</a>
                 <a href="/ui/room/room.html">Room</a>
-                <a href="/ui/models/models.html">Models</a>
+                <a href="/ui/models/models.html">Setup &amp; Models</a>
                 <a href="/ui/extra/about.html">About</a>
                 <a href="/ui/extra/faq.html">FAQ</a>
             </nav>
@@ -54,7 +55,7 @@
 <thead><tr><th>Data</th><th>What happens</th><th>Stored?</th></tr></thead>
 <tbody>
 <tr><td>Microphone audio</td><td>Streamed to the server you are connected to, converted to text and translated. Nothing is sent to a third-party speech service by default.</td><td>Only if session logging is enabled</td></tr>
-<tr><td>Guest session</td><td>Each session gets a distinct random identifier and a signed token that expires after 2 hours. No identity database is created. A random signing secret stays in a private local file unless supplied by the environment.</td><td>No</td></tr>
+<tr><td>Guest session</td><td>Each session gets a distinct random identifier and a signed local token (valid for 30 days by default, or configured via JWT_EXPIRE_HOURS). No identity database is created.</td><td>No</td></tr>
 <tr><td>Voice recordings</td><td>Only if you record or upload a voice for a personal voice. You can select or delete them in the live page. Up to five files are kept in speaker_voices/.</td><td>Yes, on this machine</td></tr>
 <tr><td>Server logs</td><td>Timings, language pairs and text lengths for troubleshooting. They contain no spoken words and no session tokens.</td><td>On the server</td></tr>
 <tr><td>Session logs</td><td>Off by default. If the operator enables them (<code>BP_LOG_SESSIONS=1</code>), the server writes transcripts, translations and timings to local files for accuracy review. Operators must tell participants before enabling this.</td><td>Only if enabled</td></tr>
@@ -93,7 +94,7 @@
     <footer class="foot">
         <div class="wrap">
             <div class="foot-top">
-                <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+                <a class="brand" href="/ui/home/home.html?view=home"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
                 <nav aria-label="Footer">
                     <a href="/ui/extra/about.html">About</a>
                     <a href="/ui/extra/faq.html?v=20261115-local">FAQ</a>

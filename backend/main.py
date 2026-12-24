@@ -1738,6 +1738,58 @@ async def router_models_delete(model_id: str, session=Depends(get_current_sessio
     return {"removed": removed}
 
 
+_SELFTEST_SENTENCES = {
+    "en": "Good morning, and welcome to this live demonstration.",
+    "sk": "Dobré ráno a vitajte v tejto živej ukážke.",
+    "cs": "Dobré ráno a vítejte v této živé ukázce.",
+    "de": "Guten Morgen und willkommen zu dieser Vorführung.",
+    "fr": "Bonjour et bienvenue à cette démonstration.",
+    "pl": "Dzień dobry i witamy na tym pokazie.",
+}
+
+
+@router.post("/pipeline/selftest", summary="Speak a fixed sentence and run it through the local STT, MT and TTS")
+async def router_selftest(body: Dict[str, Any], session=Depends(get_current_session)):
+    src, tgt = str(body.get("src") or "en"), str(body.get("tgt") or "sk")
+    if src not in _SELFTEST_SENTENCES or tgt not in _SELFTEST_SENTENCES or src == tgt:
+        raise HTTPException(status_code=400, detail=f"self-test needs two different languages from {sorted(_SELFTEST_SENTENCES)}")
+    key = f"selftest_{session.id}"
+    loop = asyncio.get_running_loop()
+    speaker = {"client_info": key, "session_config": {"target_lang": src}}  # a Piper voice speaks one language
+    try:
+        await _initialize_tts_models(speaker, "piper", None, None, None)
+        await initialize_all_models(client_info=key, source_lang=src, target_lang=tgt, tts_model_choice="piper")
+        data = active_sessions.get(key) or {}
+        stt, mt, tts = data.get("stt_model"), (data.get("mt_models") or {}).get(f"{src}-{tgt}"), data.get("tts_engine")
+        source_voice = speaker.get("tts_engine")
+        if not (stt and mt and tts and source_voice):
+            missing = [n for n, v in (("speech recognition", stt), ("translation", mt), ("voice", tts and source_voice)) if not v]
+            raise HTTPException(status_code=503, detail=f"not installed for {src}-{tgt}: {', '.join(missing)}")
+        wav, sr, _ = await loop.run_in_executor(None, lambda: source_voice.synthesize(_SELFTEST_SENTENCES[src], language=src))
+        audio = np.asarray(wav, dtype=np.float32)
+        if sr != 16000:
+            audio = np.interp(np.arange(0, len(audio), sr / 16000), np.arange(len(audio)), audio).astype(np.float32)
+        await loop.run_in_executor(None, lambda: stt.transcribe_audio(audio, 16000, language=src))  # load weights before timing
+        t0 = time.perf_counter()
+        segments, _, _ = await loop.run_in_executor(None, lambda: stt.transcribe_audio(audio, 16000, language=src))
+        heard = " ".join(seg.text for seg in segments).strip()
+        t1 = time.perf_counter()
+        translated, _ = await loop.run_in_executor(None, lambda: mt.translate(heard, src, tgt))
+        t2 = time.perf_counter()
+        out, _, _ = await loop.run_in_executor(None, lambda: tts.synthesize(translated, language=tgt))
+        t3 = time.perf_counter()
+        if not heard or not translated or not len(out):
+            raise HTTPException(status_code=500, detail=f"empty result: heard={heard!r} translated={translated!r}")
+        stages = {"stt_time": round(t1 - t0, 3), "mt_time": round(t2 - t1, 3), "tts_time": round(t3 - t2, 3)}
+        return {"status": "ok", "transcribed": heard, "translated": translated,
+                "metrics": {**stages, "total_latency": round(sum(stages.values()), 3)}}
+    finally:
+        cleanup_session_models(key)
+        active_sessions.pop(key, None)
+        if speaker.get("tts_engine"):
+            release_pooled_model("tts", speaker["session_config"]["tts_model_choice"])
+
+
 @router.get("/route", summary="Current route selection from config/route.json")
 async def router_route_get(session=Depends(get_current_session)):
     import os

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#0A1C4F">
     <title>Cookies and local storage · Real-Time Speech Translation</title>
     <meta name="description" content="What Real-Time Speech Translation stores in your browser.">
     <script>document.documentElement.classList.add("js");</script>
@@ -17,12 +18,12 @@
     <a class="skip" href="#main">Skip to content</a>
     <header class="bar" id="bar">
         <div class="wrap">
-            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+            <a class="brand" href="/ui/home/home.html?view=home"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
             <nav aria-label="Pages">
                 <a href="/ui/live-speech/live.html">Live speech</a>
                 <a href="/ui/listen/listen.html">Presentation</a>
                 <a href="/ui/room/room.html">Room</a>
-                <a href="/ui/models/models.html">Models</a>
+                <a href="/ui/models/models.html">Setup &amp; Models</a>
                 <a href="/ui/extra/about.html">About</a>
                 <a href="/ui/extra/faq.html">FAQ</a>
             </nav>
@@ -53,10 +54,16 @@
 <div class="table-scroll"><table class="data-table">
 <thead><tr><th>Key</th><th>Purpose</th></tr></thead>
 <tbody>
-<tr><td><code>userToken</code></td><td>Short-lived anonymous token for the local session.</td></tr>
-<tr><td><code>theme</code></td><td>Remembers light or dark mode.</td></tr>
-<tr><td><code>preferredAudioOutput</code></td><td>Remembers your playback device.</td></tr>
-<tr><td><code>bp.playbackRate</code></td><td>Remembers your translation speed setting.</td></tr>
+<tr><td><code>userToken</code> / <code>bp_token</code></td><td>Anonymous guest session token issued by the server.</td></tr>
+<tr><td><code>theme</code></td><td>Remembers light or dark mode preference.</td></tr>
+<tr><td><code>lang</code></td><td>Remembers chosen interface language.</td></tr>
+<tr><td><code>livePair</code></td><td>Remembers the live session direction toggle (EN &harr; SK).</td></tr>
+<tr><td><code>preferredAudioOutput</code></td><td>Remembers your chosen speakers or virtual audio cable.</td></tr>
+<tr><td><code>bp.deviceCalibration.v1</code></td><td>Remembers one-time device calibration and route preset so future launches open Live directly.</td></tr>
+<tr><td><code>bp.playbackRate</code></td><td>Remembers your translation playback speed setting.</td></tr>
+<tr><td><code>bp.duplexMode</code></td><td>Remembers full-duplex echo guard / barge-in mode.</td></tr>
+<tr><td><code>bp.paceSync</code></td><td>Remembers speaker cadence pace-sync preference.</td></tr>
+<tr><td><code>bp.langPair</code></td><td>Remembers your last source and target speech languages.</td></tr>
 </tbody></table></div>
 <p>The app also keeps a service-worker cache of its own pages and scripts so the interface can load again on a flaky network. It never caches translations, voices or API responses.</p>
 </section>
@@ -76,7 +83,7 @@
     <footer class="foot">
         <div class="wrap">
             <div class="foot-top">
-                <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
+                <a class="brand" href="/ui/home/home.html?view=home"><span class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">record_voice_over</span></span>Speech Translation</a>
                 <nav aria-label="Footer">
                     <a href="/ui/extra/about.html">About</a>
                     <a href="/ui/extra/faq.html?v=20261115-local">FAQ</a>

@@ -9,106 +9,106 @@
    "preview": false,
    "raw": 0,
    "reviewed": 1.0,
-   "strings": 515
+   "strings": 487
   },
   {
    "code": "cs",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 390,
+   "drafts": 336,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 390
+   "strings": 336
   },
   {
    "code": "de",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 167,
+   "drafts": 113,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
-   "reviewed": 0.43,
-   "strings": 390
+   "reviewed": 0.46,
+   "strings": 336
   },
   {
    "code": "es",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 390,
+   "drafts": 336,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 390
+   "strings": 336
   },
   {
    "code": "fr",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 390,
+   "drafts": 336,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 390
+   "strings": 336
   },
   {
    "code": "hu",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 390,
+   "drafts": 336,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 390
+   "strings": 336
   },
   {
    "code": "pl",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 390,
+   "drafts": 336,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 390
+   "strings": 336
   },
   {
    "code": "ro",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 390,
+   "drafts": 336,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 390
+   "strings": 336
   },
   {
    "code": "sk",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 167,
+   "drafts": 113,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
-   "reviewed": 0.43,
-   "strings": 390
+   "reviewed": 0.46,
+   "strings": 336
   },
   {
    "code": "uk",
-   "coverage": 0.76,
+   "coverage": 0.69,
    "dir": "ltr",
-   "drafts": 389,
+   "drafts": 335,
    "machine_draft": true,
-   "preview": false,
+   "preview": true,
    "raw": 0,
    "reviewed": 0.0,
-   "strings": 390
+   "strings": 336
   }
  ]
 }
