@@ -21,7 +21,7 @@ Connect speech recognition, translation and speech synthesis; deliver captions a
 
 ![The Live page translating English speech to Slovak, captions on both sides](documentation/demo/live-page-run-2026-12-15.png)
 
-*Real run, 2026-12-15: a recorded English clip played through the Live page's microphone path, translated to Slovak with streamed speech in a cloned voice. Run it yourself with **`make quickstart`** or follow **[documentation/DEMO.md](documentation/DEMO.md)**.*
+*Real run, 2026-12-15: a recorded English clip played through the Live page's microphone path, translated to Slovak with streamed speech in a cloned voice. Run it yourself: [install](#quick-start), type **`bp`**, or follow **[documentation/DEMO.md](documentation/DEMO.md)**.*
 
 ## Voices, providers and API
 
@@ -89,26 +89,34 @@ flowchart TB
 
 ## Quick start
 
-**Requirements:** Git, Python 3.11 or 3.12, ffmpeg, and internet/disk space for first-time dependency and model downloads.
+One command installs into `~/.bp`, downloads the models and adds the `bp` command. You need Git and Python 3.10 to 3.12; the first run downloads several GB.
+
+macOS and Linux:
 
 ```bash
-git clone https://github.com/brusnyak/bp.git
-cd bp
+curl -fsSLO https://raw.githubusercontent.com/brusnyak/bp/main/install.sh && bash install.sh
 ```
 
-Pick **one** hardware profile:
+Windows (PowerShell):
 
-| Hardware | Setup | Start |
-| :--- | :--- | :--- |
-| Apple Silicon (macOS) | `python scripts/setup.py --profile mac` | `python scripts/run.py --profile mac` |
-| NVIDIA CUDA (Windows/Linux) | `python scripts/setup.py --profile nvidia` | `python scripts/run.py --profile nvidia` |
-| CPU (Windows/macOS/Linux) | `python scripts/setup.py --profile cpu` | `python scripts/run.py --profile cpu` |
+```powershell
+irm https://raw.githubusercontent.com/brusnyak/bp/main/install.ps1 -OutFile install.ps1; powershell -ExecutionPolicy Bypass -File install.ps1
+```
 
-Setup creates `.venv`, downloads model assets and runs a self-test; the separate launcher loads the corresponding `presets/<profile>.env` on all three operating systems. Use `python3.11` instead of `python` where required. Add `--langs cs,sk,de` to setup to choose language packs (default: `de,sk,cs`; other available packs: `fr,pl`).
+Afterwards, from any folder:
 
-Open **http://localhost:8000** in **Chrome or Edge**. Choose your speech route and devices, test your microphone, use headphones and start translating. GPU setup, route latency and model availability are hardware-dependent; this table is **not** a claim of tested fresh installs for every combination.
+| Command | Does |
+| :--- | :--- |
+| `bp` | starts the server and opens http://localhost:8000 (use Chrome or Edge) |
+| `bp stop` / `bp status` / `bp logs` | stops it, checks it, shows the log |
+| `bp update` | pulls the latest version and installs what changed |
+| `bp setup --langs de,sk,cs` | adds language packs (`fr`, `pl` also available) |
 
-[Language coverage](documentation/LANGUAGES.md) · [Send audio to a call / room](documentation/INTEGRATION.md) · [Known limitations](documentation/ROUTE_LIMITS_2026-11-17.md)
+The hardware profile (Apple Silicon, NVIDIA or CPU) is detected; override with `bp setup --profile cpu`. Open **Setup & Models** once to check your route and audio devices. To translate into a meeting, or to let others join, see [integration](documentation/INTEGRATION.md) and [the demo guide](documentation/DEMO.md).
+
+To work on the code instead: clone, `python3 scripts/setup.py --dev`, `make test`.
+
+[Language coverage](documentation/LANGUAGES.md) · [Known limitations](documentation/ROUTE_LIMITS_2026-11-17.md)
 
 ## Results & data
 

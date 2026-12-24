@@ -12,19 +12,9 @@ Goal: someone with no context gets a working live translation in about 15 minute
 
 Live speech and Presentation are built today. Room is the new bidirectional addition (see `documentation/ROOM_MODE_SPEC.md`).
 
-## One-command plug-and-play (default: Mac; auto-detects nvidia/cpu otherwise)
+## Start
 
-```bash
-# From any directory:
-cd ~/Developer/bp-review && make quickstart
-
-# Or explicitly pick a profile:
-cd ~/Developer/bp-review && make quickstart PRESET=mac
-cd ~/Developer/bp-review && make quickstart PRESET=nvidia
-cd ~/Developer/bp-review && make quickstart PRESET=cpu
-```
-
-`make quickstart` is idempotent — safe to re-run; it skips steps whose outputs already exist. It auto-detects the operating system (macOS → mac, NVIDIA GPU → nvidia, otherwise → cpu) and a compatible Python 3.10–3.12 interpreter with working `venv`, so system Python 3.14+ no longer breaks setup.
+Install once with the command in the [README](../README.md#quick-start), then run `bp` from any folder. `bp status` and `bp logs` show what is running.
 
 ## Open the demo
 
@@ -44,34 +34,8 @@ cd ~/Developer/bp-review && make quickstart PRESET=cpu
 
 No user accounts. Anonymous guest sessions only (POST /api/guest → short-lived token). No registration, login, or user DB. This keeps the demo clean: anyone opens the URL and starts. If you later need persistent preferences (saved language/voice/room history), accounts can be added — but they are not required for the demo.
 
-## Kaggle (MuseTalk lip-sync) — separate from the BP live demo
-
-The Kaggle kernel `yegorby/au-talking-head-musetalk-t4` is a separate GPU pipeline (ref-12s.mov + voice-9.44s.wav → lip-synced output.mp4). It is **not** part of the BP demo.
-
-**Kernel output (result):** `kaggle kernels output yegorby/au-talking-head-musetalk-t4 -p /tmp/kaggle-au/out` → `output.mp4` + `receipt.json`.
-**Dataset (inputs):** `kaggle datasets download yegorby/au-talkinghead-media` → `ref-12s.mov`, `voice-9.44s.wav`.
-
-Poll status: `kaggle kernels status yegorby/au-talking-head-musetalk-t4`
-
-## Local coding agent checklist (live browser demo & screen GIF capture)
-
-Run these steps locally (on the target macOS, Linux, or Windows machine with audio hardware and virtualenv installed):
-
-1. **Install & boot the Python server**:
-   ```bash
-   make quickstart        # or PRESET=mac | nvidia | cpu
-   ```
-   Verify `http://localhost:8000` serves the UI and `make test` passes.
-2. **Walk through all UI modes in Chrome/Edge (or Playwright)**:
-   - `/` — confirm the animated preview plays cleanly and **Try your voice** navigates to `/ui/live-speech/live.html`.
-   - `/ui/live-speech/live.html` — test live mic -> captions -> translated WAV output (or virtual audio cable via `scripts/audio/setup_windows.ps1` / `setup_macos.py` / `setup_linux.py`).
-   - `/ui/listen/listen.html?room=demo1` — verify QR/link listener captions and per-language audio.
-   - `/ui/room/room.html` — verify bidirectional two-tab room session.
-   - `/ui/models/models.html` — verify hardware detection, installed model readiness, and route selection.
-3. **Refresh the README screenshot (`documentation/demo/live-page-run-*.png`)**: run the Live page with a recorded clip as its microphone and screenshot it; the method is described in [demo/LIVE_RUN_2026-12-15.md](demo/LIVE_RUN_2026-12-15.md) (replace `navigator.mediaDevices.getUserMedia` with a stream built from the clip).
-
 ## If something is off
 
-- Server logs: `logs/bp-server.log` (timings, engine names; texts redacted).
-- Self-test: `.venv/bin/python scripts/bp selftest`
+- Server log: `bp logs`.
+- Translation check on a running server: `python3 ~/.bp/scripts/smoke.py en-sk sk-en`
 - Replay a recording: `scripts/live/paced_replay.py <file>` prints delay.
