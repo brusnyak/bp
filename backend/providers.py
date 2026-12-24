@@ -257,6 +257,9 @@ def _decorate_provider(p: Dict[str, Any]) -> Dict[str, Any]:
     elif env_var:
         configured = bool((os.environ.get(env_var) or "").strip())
         reason = f"{env_var} set" if configured else f"Set {env_var} in environment or .env"
+        if configured and base_url and not _key_may_go_to(env_var, base_url):
+            configured = False
+            reason = f"{env_var} is not bound to this host: add it to BP_KEY_HOSTS"
     elif base_url:
         configured = True
         reason = f"Endpoint ready ({base_url})"
@@ -600,15 +603,53 @@ def _wav_bytes_to_numpy(raw: bytes) -> Tuple[Any, int]:
         return arr, int(sr)
 
 
-def _resolve_auth_headers(provider: Dict[str, Any]) -> Dict[str, str]:
+def allowed_key_hosts(env_var: str) -> set:
+    """Hosts that may receive the value of `env_var`.
+
+    A key is bound to its built-in provider host, or to a host the server owner
+    declares in BP_KEY_HOSTS ("NAME=host[:port]", comma separated). Nothing sent
+    through the API can widen this.
+    """
+    hosts = set()
+    fish_names = {"FISH_API_KEY", "FISHAUDIO_API_KEY"}
+    for p in _builtin_providers():
+        name = p.get("env_var")
+        if name and (name == env_var or {name, env_var} <= fish_names):
+            hosts.add((urlparse(p["base_url"]).hostname or "").lower())
+    for item in (os.environ.get("BP_KEY_HOSTS") or "").split(","):
+        name, _, host = item.partition("=")
+        if name.strip() == env_var and host.strip():
+            hosts.add(host.strip().lower())
+    hosts.discard("")
+    return hosts
+
+
+def _key_may_go_to(env_var: str, url: str) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    netloc = f"{host}:{parsed.port}" if parsed.port else host
+    if parsed.scheme != "https" and not _is_loopback_url(url):
+        return False
+    return bool({host, netloc} & allowed_key_hosts(env_var))
+
+
+def _resolve_auth_headers(provider: Dict[str, Any], url: str) -> Dict[str, str]:
+    """Headers for a request to `url`, the address actually being called."""
     headers = {"User-Agent": "bp-gateway/1.0"}
     env_var = provider.get("env_var")
     key = (os.environ.get(env_var) or "").strip() if env_var else ""
-    base_url = provider.get("base_url") or ""
-    if env_var and not key and not _is_loopback_url(base_url):
+    loopback = _is_loopback_url(url)
+    if env_var and not key and not loopback:
         raise RuntimeError(f"Provider '{provider['id']}' requires environment variable {env_var}")
     if key:
-        headers["Authorization"] = f"Bearer {key}"
+        if _key_may_go_to(env_var, url):
+            headers["Authorization"] = f"Bearer {key}"
+        elif not loopback:
+            host = urlparse(url).hostname
+            raise RuntimeError(
+                f"{env_var} is not bound to {host}. To allow it, the server owner sets "
+                f"BP_KEY_HOSTS={env_var}={host} (https only) and restarts."
+            )
     if provider.get("kind") == "openrouter" or provider.get("id") == "openrouter":
         headers.setdefault("HTTP-Referer", os.environ.get("OPENROUTER_SITE_URL", "http://localhost:8000"))
         headers.setdefault("X-Title", "Real-Time Speech Translation")
@@ -670,7 +711,7 @@ class ProviderSTTAdapter:
             segs = self._text_to_segments(text, dur_s, word_timestamps)
             return segs, time.perf_counter() - t0, language
 
-        headers = _resolve_auth_headers(self.provider)
+        headers = _resolve_auth_headers(self.provider, self.base_url)
         boundary = f"----bpboundary{uuid.uuid4().hex}"
         fields: List[Tuple[str, str]] = [("model", self.model), ("response_format", "verbose_json")]
         if language:
@@ -770,7 +811,7 @@ class ProviderMTAdapter:
             return text, 0.0
         src_name = _LANG_NAMES.get(source_lang, source_lang)
         tgt_name = _LANG_NAMES.get(target_lang, target_lang)
-        headers = _resolve_auth_headers(self.provider)
+        headers = _resolve_auth_headers(self.provider, self.base_url)
         headers["Content-Type"] = "application/json"
         payload = {
             "model": self.model,
@@ -858,7 +899,7 @@ class FishSpeechAPITTS:
                 parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="voices"; filename="ref.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode() + clip + b"\r\n")
             parts.append(f"--{boundary}--\r\n".encode())
-            headers = _resolve_auth_headers(self.provider)
+            headers = _resolve_auth_headers(self.provider, self.base_url)
             headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
             base = self.base_url[: -len("/v1/tts")] if self.base_url.endswith("/v1/tts") else self.base_url.rstrip("/")
             req = urllib.request.Request(f"{base}/model", data=b"".join(parts), headers=headers, method="POST")
@@ -877,7 +918,7 @@ class FishSpeechAPITTS:
         return known[digest]
 
     def _open(self, text: str, speaker_wav_path: Optional[str], fmt: str):
-        headers = _resolve_auth_headers(self.provider)
+        headers = _resolve_auth_headers(self.provider, self.base_url)
         headers["Content-Type"] = "application/json"
         if "fish.audio" in self.base_url:
             headers["model"] = self.model  # s3-pro-free = same model at $0 (fair use); s3-pro bills $15 per M UTF-8 bytes
@@ -956,7 +997,7 @@ class ProviderOpenAITTS:
         output_path: Optional[str] = None,
     ) -> Tuple[Any, int, float]:
         t0 = time.perf_counter()
-        headers = _resolve_auth_headers(self.provider)
+        headers = _resolve_auth_headers(self.provider, self.base_url)
         headers["Content-Type"] = "application/json"
         payload = {
             "model": self.model,
@@ -1041,7 +1082,7 @@ class OpenRouterTTS:
         self._ref_cache: Dict[str, str] = {}
 
     def _request(self, text: str, speaker_wav_path: Optional[str], fmt: str):
-        headers = _resolve_auth_headers(self.provider)
+        headers = _resolve_auth_headers(self.provider, self.base_url)
         headers["Content-Type"] = "application/json"
         payload: Dict[str, Any] = {"model": self.model, "input": text, "response_format": fmt}
         if speaker_wav_path and os.path.exists(speaker_wav_path):
@@ -1113,7 +1154,7 @@ def test_provider_connection(provider_id: str) -> Dict[str, Any]:
         return result
     # Only probe HTTP /models on loopback endpoints or when explicitly configured, with a short timeout.
     try:
-        headers = _resolve_auth_headers(prov)
+        headers = _resolve_auth_headers(prov, base)
         probe_url = f"{base}/models" if prov["kind"] != "fish_speech" else f"{base}/v1/health"
         req = urllib.request.Request(probe_url, headers=headers, method="GET")
         with _HTTP_OPENER.open(req, timeout=5) as resp:

@@ -13,7 +13,7 @@ class _Resp(io.BytesIO):
 
 
 def _adapter(monkeypatch, body: bytes):
-    monkeypatch.setattr(providers, "_resolve_auth_headers", lambda p: {})
+    monkeypatch.setattr(providers, "_resolve_auth_headers", lambda p, url: {})
     a = providers.ProviderMTAdapter("openrouter")
     monkeypatch.setattr(providers._HTTP_OPENER, "open", lambda req, timeout=0: _Resp(body))
     return a

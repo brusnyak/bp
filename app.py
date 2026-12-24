@@ -40,6 +40,7 @@ import logging # Import logging
 from backend.main import initialize_all_models, handle_audio_stream, get_initialized_models, AUDIO_SAMPLE_RATE, router as backend_router
 import backend.main as backend_main # Import backend.main as an alias
 from backend.utils.auth import GuestSession, session_from_token
+from backend.utils.operator import OperatorGate, operator_token
 from fastapi import UploadFile, File, Depends, Query # Import Depends, Query
 from backend.stt.faster_whisper_stt import FasterWhisperSTT # type: ignore
 from backend.stt.incremental import Agreement, Fragmenter # type: ignore
@@ -192,6 +193,8 @@ def create_app() -> FastAPI:
         if path.startswith("/speaker_voices/"):
             response.headers["Cache-Control"] = "private, no-store"
         return response
+
+    _app.add_middleware(OperatorGate)
 
     # Mount static files for the UI
     # makedirs here (not only in __main__): StaticFiles raises at mount time on a
@@ -823,6 +826,13 @@ if __name__ == "__main__":
     # certificate warning. HTTPS (self-signed certs/, needed for LAN/phone access) is opt-in: BP_HTTPS=1.
     use_tls = os.environ.get("BP_HTTPS") == "1" and os.environ.get("BP_NO_SSL") != "1"
     print(f"APP: serving {'https' if use_tls else 'http'}://{host}:{os.environ.get('BP_PORT', '8000')}")
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        from backend.room import lan_address
+        address = lan_address() or host
+        print(f"APP: to operate from another device open (keep it private): "
+              f"{'https' if use_tls else 'http'}://{address}:{os.environ.get('BP_PORT', '8000')}/?operator={operator_token()}")
+        if not use_tls:
+            print("APP: WARNING - without BP_HTTPS=1 the operator link and API traffic cross the network unencrypted.")
     uvicorn.run(
         "app:app",
         host=host,

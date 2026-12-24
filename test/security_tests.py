@@ -77,3 +77,39 @@ def test_speaker_voices_json_is_not_served(test_client: TestClient):
         assert test_client.get("/speaker_voices/speaker_voices.json").status_code == 404
     finally:
         probe.unlink(missing_ok=True)
+
+
+# Keys are bound to hosts: a client-supplied URL must never receive an existing key.
+def _auth(env_var, url, monkeypatch):
+    from backend.providers import _resolve_auth_headers
+    monkeypatch.setenv(env_var, "test-value")
+    return _resolve_auth_headers({"id": "p", "env_var": env_var, "base_url": url, "kind": "openai_compatible"}, url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://evil.example/v1",
+    "https://openrouter.ai.evil.example/v1",
+    "http://openrouter.ai/api/v1",  # plain http would expose the key on the wire
+])
+def test_key_is_not_sent_to_unbound_host(url, monkeypatch):
+    monkeypatch.delenv("BP_KEY_HOSTS", raising=False)
+    with pytest.raises(RuntimeError):
+        _auth("OPENROUTER_API_KEY", url, monkeypatch)
+
+
+def test_unrelated_secret_is_never_sent(monkeypatch):
+    monkeypatch.delenv("BP_KEY_HOSTS", raising=False)
+    with pytest.raises(RuntimeError):
+        _auth("JWT_SECRET", "https://evil.example/v1", monkeypatch)
+
+
+def test_key_goes_to_its_builtin_and_declared_hosts(monkeypatch):
+    assert _auth("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", monkeypatch)["Authorization"] == "Bearer test-value"
+    monkeypatch.setenv("BP_KEY_HOSTS", "X_KEY=api.example.com, X_KEY=localhost:9000")
+    assert "Authorization" in _auth("X_KEY", "https://api.example.com/v1", monkeypatch)
+    assert "Authorization" in _auth("X_KEY", "http://localhost:9000/v1", monkeypatch)
+
+
+def test_unbound_loopback_sidecar_works_without_receiving_a_key(monkeypatch):
+    monkeypatch.delenv("BP_KEY_HOSTS", raising=False)
+    assert "Authorization" not in _auth("OPENROUTER_API_KEY", "http://127.0.0.1:8880/v1", monkeypatch)

@@ -84,6 +84,7 @@ logs/
 
 # Anonymous session signing secret (generated on first run)
 .jwt_secret
+.operator_token
 backend/tts/piper_models
 
 # Router feature: live catalog cache + user config (never committed)

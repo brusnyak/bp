@@ -29,3 +29,5 @@ scripts/archive/
 test/archive/
 documentation/implementation-2026-11-04/kaggle-*-private/
 documentation/evidence/
+.jwt_secret
+.operator_token

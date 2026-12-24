@@ -43,6 +43,10 @@ BP_HTTPS=1 BP_HOST=0.0.0.0 make run
 
 This exposes port 8000 on all interfaces and uses the certificate and key in `certs/` prepared by setup. Use the processing machine's LAN address in the audience link, not `localhost`. Permit that port only on the intended network. Provide a trusted HTTPS certificate or explicitly trust the local certificate on each device. HTTPS is needed for microphone capture from a phone or any non-loopback browser; listeners do not capture audio and can use plain HTTP on a trusted LAN, but HTTPS is recommended for shared use and protects tokens in transit.
 
+**Operator and listeners.** A browser on the server computer can configure and speak without extra steps. From any other device those actions are refused; listeners can only join and listen. To operate from another device, open the private operator link the server prints at startup (`/?operator=…`), which stores a cookie for 30 days. Set `BP_OPERATOR_TOKEN` to choose the token yourself (otherwise one is generated into `.operator_token`); programs send it as the `X-Operator-Token` header. Set `BP_REQUIRE_OPERATOR_TOKEN=1` behind a reverse proxy or tunnel. In Docker the browser is not "local", so set `BP_OPERATOR_TOKEN` and open `http://localhost:8000/?operator=<token>`.
+
+**API keys** stay in the server's environment and are only sent to the provider they belong to. To use a key with your own endpoint, declare the pair before starting: `BP_KEY_HOSTS=CUSTOM_API_KEY=api.example.com` (comma-separated for several). Keys are never sent over plain HTTP to another computer.
+
 The command above uses a POSIX shell. Windows PowerShell equivalent:
 
 ```powershell
